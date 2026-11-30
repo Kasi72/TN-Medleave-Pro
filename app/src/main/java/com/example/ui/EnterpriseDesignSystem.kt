@@ -126,20 +126,21 @@ private fun makeBlurPaint(color: Color, blurPx: Float): android.graphics.Paint {
 }
 
 /**
- * Core ui-neumorphism Extruded / Raised Soft-UI Modifier.
- * Renders dual opposite directional soft shadows (top-left light highlight + bottom-right dark shadow)
- * outside the shape bounds, then clips and paints a subtle convex surface fill with a crisp highlight bevel.
+ * Core ui-neumorphism 3D Extruded / Raised Soft-UI Modifier (https://akaspanion.github.io/ui-neumorphism/).
+ * Renders dual opposite directional soft shadows (top-left bright specular highlight + bottom-right deep ambient shadow)
+ * outside the shape bounds, plus a dynamic size-aware 145-degree convex dome surface gradient and a directional
+ * 3D bevel rim (bright top-left light edge -> deep bottom-right shadow edge).
  */
 @Composable
 fun Modifier.neumorphicExtruded(
   shape: Shape = IosSharpCardShape,
-  elevation: Dp = 5.dp,
-  blurRadius: Dp = 10.dp,
+  elevation: Dp = 5.5.dp,
+  blurRadius: Dp = 11.dp,
   accentTint: Color? = null,
   accentTintAlpha: Float = 0.04f,
   surfaceColor: Color? = null,
   showBorder: Boolean = true,
-  borderAlpha: Float = 0.35f,
+  borderAlpha: Float = 0.42f,
   neu: NeumorphicColors = LocalNeumorphicColors.current
 ): Modifier {
   val isVividFill = surfaceColor != null &&
@@ -152,43 +153,64 @@ fun Modifier.neumorphicExtruded(
     neu.surfaceRaised
   }
   val topLeftConvex = if (isVividFill) {
-    lerp(baseFill, Color.White, 0.16f)
+    lerp(baseFill, Color.White, 0.26f)
   } else {
-    lerp(baseFill, neu.bevelHighlight, if (neu.isDark) 0.28f else 0.62f)
+    lerp(baseFill, neu.bevelHighlight, if (neu.isDark) 0.36f else 0.80f)
   }
   val bottomRightConvex = if (isVividFill) {
-    lerp(baseFill, Color.Black, 0.14f)
+    lerp(baseFill, Color.Black, 0.22f)
   } else {
-    lerp(baseFill, neu.darkShadow, if (neu.isDark) 0.14f else 0.06f)
+    lerp(baseFill, neu.darkShadow, if (neu.isDark) 0.28f else 0.20f)
   }
   val rimStart = if (isVividFill) {
-    Color.White.copy(alpha = 0.56f)
+    Color.White.copy(alpha = 0.72f)
   } else {
-    neu.lightShadow.copy(alpha = if (neu.isDark) 0.42f else 0.94f)
+    neu.lightShadow.copy(alpha = if (neu.isDark) 0.62f else 0.98f)
+  }
+  val rimMid = if (isVividFill) {
+    baseFill.copy(alpha = 0.35f)
+  } else {
+    baseFill.copy(alpha = 0.55f)
   }
   val rimEnd = if (isVividFill) {
-    Color.Black.copy(alpha = 0.18f)
+    Color.Black.copy(alpha = 0.34f)
   } else {
-    (accentTint ?: neu.darkShadow).copy(alpha = borderAlpha.coerceIn(0.10f, 0.55f))
+    (accentTint ?: neu.darkShadow).copy(alpha = (borderAlpha + 0.14f).coerceIn(0.22f, 0.78f))
   }
   val castDarkShadow = if (isVividFill) {
-    lerp(neu.darkShadow, baseFill, 0.36f).copy(alpha = if (neu.isDark) 0.72f else 0.58f)
+    lerp(neu.darkShadow, baseFill, 0.38f).copy(alpha = if (neu.isDark) 0.84f else 0.72f)
   } else {
-    neu.darkShadow.copy(alpha = if (neu.isDark) 0.90f else 0.74f)
+    neu.darkShadow.copy(alpha = if (neu.isDark) 0.95f else 0.88f)
   }
-  val castLightShadow = neu.lightShadow.copy(alpha = if (neu.isDark) 0.80f else 0.96f)
+  val castLightShadow = neu.lightShadow.copy(alpha = if (neu.isDark) 0.88f else 1.0f)
 
   return this
     .drawWithCache {
-      val offsetPx = elevation.toPx()
-      val blurPx = blurRadius.toPx()
+      val offsetPx = (elevation.toPx() * 1.12f)
+      val blurPx = (blurRadius.toPx() * 1.15f)
       val outline = shape.createOutline(size, layoutDirection, this)
       val composePath = outlineToComposePath(outline)
       val androidPath = composePath.asAndroidPath()
       val lightPaint = makeBlurPaint(castLightShadow, blurPx)
       val darkPaint = makeBlurPaint(castDarkShadow, blurPx)
+      val endOffset = Offset(
+        x = size.width.coerceAtLeast(64f),
+        y = size.height.coerceAtLeast(64f)
+      )
+      val convexSurfaceBrush = Brush.linearGradient(
+        colors = listOf(topLeftConvex, baseFill, bottomRightConvex),
+        start = Offset.Zero,
+        end = endOffset
+      )
+      val bevelRimBrush = Brush.linearGradient(
+        colors = listOf(rimStart, rimMid, rimEnd),
+        start = Offset.Zero,
+        end = endOffset
+      )
+      val rimStrokeWidth = (if (isVividFill) 1.25.dp else 1.1.dp).toPx()
 
       onDrawBehind {
+        // 1. Dual 3D Outer Shadows (Top-Left Specular Lift + Bottom-Right Deep Cast)
         drawIntoCanvas { canvas ->
           val nc = canvas.nativeCanvas
           nc.save()
@@ -201,44 +223,36 @@ fun Modifier.neumorphicExtruded(
           nc.drawPath(androidPath, darkPaint)
           nc.restore()
         }
+
+        // 2. 145-Degree Convex 3D Dome Surface Fill
+        drawPath(
+          path = composePath,
+          brush = convexSurfaceBrush
+        )
+
+        // 3. Directional 3D Bevel Rim (Top-Left Specular White -> Bottom-Right Shadow Edge)
+        if (showBorder) {
+          drawPath(
+            path = composePath,
+            brush = bevelRimBrush,
+            style = Stroke(width = rimStrokeWidth)
+          )
+        }
       }
     }
     .clip(shape)
-    .background(
-      brush = Brush.linearGradient(
-        colors = listOf(topLeftConvex, baseFill, bottomRightConvex),
-        start = Offset(0f, 0f),
-        end = Offset(720f, 720f)
-      ),
-      shape = shape
-    )
-    .then(
-      if (showBorder) {
-        Modifier.border(
-          width = 0.85.dp,
-          brush = Brush.linearGradient(
-            colors = listOf(rimStart, rimEnd),
-            start = Offset(0f, 0f),
-            end = Offset(550f, 550f)
-          ),
-          shape = shape
-        )
-      } else {
-        Modifier
-      }
-    )
 }
 
 /**
- * Core ui-neumorphism Inset / Carved Soft-UI Modifier.
+ * Core ui-neumorphism 3D Inset / Carved Soft-UI Modifier.
  * Uses inverted shape PathOperation.Difference clipped to the container bounds to render authentic
  * inner top-left dark shadow and inner bottom-right bright highlight (identical to CSS box-shadow: inset).
  */
 @Composable
 fun Modifier.neumorphicInset(
   shape: Shape = IosSharpWellShape,
-  depth: Dp = 3.5.dp,
-  blurRadius: Dp = 7.dp,
+  depth: Dp = 4.dp,
+  blurRadius: Dp = 8.dp,
   accentTint: Color? = null,
   accentTintAlpha: Float = 0.05f,
   surfaceColor: Color? = null,
@@ -250,34 +264,49 @@ fun Modifier.neumorphicInset(
   } else {
     neu.surfaceInset
   }
-  val concaveTopLeft = lerp(baseFill, neu.darkShadow, if (neu.isDark) 0.16f else 0.12f)
-  val concaveBottomRight = lerp(baseFill, neu.lightShadow, if (neu.isDark) 0.10f else 0.18f)
+  val concaveTopLeft = lerp(baseFill, neu.darkShadow, if (neu.isDark) 0.28f else 0.22f)
+  val concaveBottomRight = lerp(baseFill, neu.lightShadow, if (neu.isDark) 0.16f else 0.34f)
+  val innerRimTopLeft = neu.darkShadow.copy(alpha = if (neu.isDark) 0.65f else 0.48f)
+  val innerRimBottomRight = neu.lightShadow.copy(alpha = if (neu.isDark) 0.50f else 0.88f)
 
   return this
     .clip(shape)
-    .background(
-      brush = Brush.linearGradient(
-        colors = listOf(concaveTopLeft, baseFill, concaveBottomRight),
-        start = Offset(0f, 0f),
-        end = Offset(600f, 600f)
-      ),
-      shape = shape
-    )
     .drawWithCache {
-      val offsetPx = depth.toPx()
-      val blurPx = blurRadius.toPx()
+      val offsetPx = (depth.toPx() * 1.15f)
+      val blurPx = (blurRadius.toPx() * 1.15f)
       val outline = shape.createOutline(size, layoutDirection, this)
       val holePath = outlineToComposePath(outline)
-      val pad = (blurPx * 2f) + offsetPx + 24f
+      val pad = (blurPx * 2f) + offsetPx + 28f
       val outerRect = Path().apply {
         addRect(Rect(-pad, -pad, size.width + pad, size.height + pad))
       }
       val ringPath = Path.combine(PathOperation.Difference, outerRect, holePath)
       val androidRing = ringPath.asAndroidPath()
-      val darkPaint = makeBlurPaint(neu.darkShadow.copy(alpha = if (neu.isDark) 0.92f else 0.72f), blurPx)
-      val lightPaint = makeBlurPaint(neu.lightShadow.copy(alpha = if (neu.isDark) 0.78f else 0.92f), blurPx)
+      val darkPaint = makeBlurPaint(neu.darkShadow.copy(alpha = if (neu.isDark) 0.96f else 0.86f), blurPx)
+      val lightPaint = makeBlurPaint(neu.lightShadow.copy(alpha = if (neu.isDark) 0.84f else 0.98f), blurPx)
+      val endOffset = Offset(
+        x = size.width.coerceAtLeast(48f),
+        y = size.height.coerceAtLeast(48f)
+      )
+      val concaveSurfaceBrush = Brush.linearGradient(
+        colors = listOf(concaveTopLeft, baseFill, concaveBottomRight),
+        start = Offset.Zero,
+        end = endOffset
+      )
+      val innerEtchRimBrush = Brush.linearGradient(
+        colors = listOf(innerRimTopLeft, Color.Transparent, innerRimBottomRight),
+        start = Offset.Zero,
+        end = endOffset
+      )
 
       onDrawBehind {
+        // 1. Concave 145-Degree Recessed Trough Fill
+        drawPath(
+          path = holePath,
+          brush = concaveSurfaceBrush
+        )
+
+        // 2. Authentic Dual Inset Shadows (Top-Left Inner Shadow + Bottom-Right Inner Highlight)
         drawIntoCanvas { canvas ->
           canvas.save()
           canvas.clipPath(holePath)
@@ -293,11 +322,19 @@ fun Modifier.neumorphicInset(
           nc.restore()
           canvas.restore()
         }
+
+        // 3. Carved Inner Lip Rim
         if (borderColor != null) {
           drawPath(
             path = holePath,
             color = borderColor,
             style = Stroke(width = 1.dp.toPx())
+          )
+        } else {
+          drawPath(
+            path = holePath,
+            brush = innerEtchRimBrush,
+            style = Stroke(width = 0.95.dp.toPx())
           )
         }
       }
@@ -305,40 +342,98 @@ fun Modifier.neumorphicInset(
 }
 
 /**
- * Reusable Neumorphic Soft-UI Pill/Track Linear Progress Bar (Inset trough + Glowing Raised Fill).
+ * Authentic ui-neumorphism 3D Carved Horizontal Grooved Divider.
+ * Replaces flat 1-line dividers with a 2-layer etched groove (top 1.dp dark shadow + bottom 1.dp specular highlight).
+ */
+@Composable
+fun NeumorphicGroovedDivider(
+  modifier: Modifier = Modifier,
+  accentTint: Color? = null
+) {
+  val neu = LocalNeumorphicColors.current
+  val topGroove = if (accentTint != null) {
+    lerp(neu.darkShadow, accentTint, 0.25f).copy(alpha = if (neu.isDark) 0.78f else 0.56f)
+  } else {
+    neu.darkShadow.copy(alpha = if (neu.isDark) 0.78f else 0.56f)
+  }
+  val bottomHighlight = neu.lightShadow.copy(alpha = if (neu.isDark) 0.45f else 0.92f)
+
+  Column(modifier = modifier.fillMaxWidth()) {
+    Box(
+      modifier = Modifier
+        .fillMaxWidth()
+        .height(1.dp)
+        .background(topGroove)
+    )
+    Box(
+      modifier = Modifier
+        .fillMaxWidth()
+        .height(1.dp)
+        .background(bottomHighlight)
+    )
+  }
+}
+
+/**
+ * 3D Carved Inset Well Modifier for OutlinedTextField / Input Containers.
+ */
+@Composable
+fun Modifier.neumorphicTextFieldWell(
+  shape: Shape = IosSharpWellShape,
+  accentTint: Color? = null
+): Modifier {
+  return this.neumorphicInset(
+    shape = shape,
+    depth = 3.5.dp,
+    blurRadius = 7.dp,
+    accentTint = accentTint,
+    accentTintAlpha = 0.05f
+  )
+}
+
+/**
+ * Reusable Neumorphic Soft-UI 3D Pill/Track Linear Progress Bar (Carved 3D Inset trough + Convex 3D Glowing Fill).
  */
 @Composable
 fun NeumorphicLinearProgress(
   progress: Float,
   accentColor: Color,
   modifier: Modifier = Modifier,
-  height: Dp = 8.dp
+  height: Dp = 10.dp
 ) {
   val clamped = progress.coerceIn(0f, 1f)
+  val topGloss = lerp(accentColor, Color.White, 0.34f)
+  val bottomDepth = lerp(accentColor, Color.Black, 0.16f)
   Box(
     modifier = modifier
       .fillMaxWidth()
       .height(height)
       .neumorphicInset(
         shape = IosSharpMicroShape,
-        depth = 2.dp,
-        blurRadius = 4.dp
+        depth = 2.5.dp,
+        blurRadius = 5.dp
       )
-      .padding(1.5.dp)
+      .padding(1.75.dp)
   ) {
     if (clamped > 0.01f) {
       Box(
         modifier = Modifier
-          .fillMaxWidth(clamped.coerceAtLeast(0.04f))
+          .fillMaxWidth(clamped.coerceAtLeast(0.05f))
           .fillMaxHeight()
           .clip(IosSharpMicroShape)
           .background(
-            Brush.horizontalGradient(
+            Brush.verticalGradient(
               colors = listOf(
-                accentColor.copy(alpha = 0.82f),
-                accentColor
+                topGloss,
+                accentColor,
+                bottomDepth
               )
             )
+          )
+          .border(
+            width = 0.6.dp,
+            color = Color.White.copy(alpha = 0.45f),
+            shape = IosSharpMicroShape
           )
       )
     }
@@ -346,9 +441,9 @@ fun NeumorphicLinearProgress(
 }
 
 /**
- * Standardized Tactile 3D Neumorphic Functional Action Button.
+ * Standardized Tactile 3D Neumorphic Functional Action Keycap Button.
  * Guarantees that every button performing the same functional role across the app shares
- * the exact same jewel-tone fill, glossy convex sheen, cast shadow, and crisp white text.
+ * the exact same jewel-tone fill, 3D convex dome sheen, dual cast shadow, and crisp white text.
  */
 @Composable
 fun NeumorphicFunctionalButton(
@@ -374,19 +469,19 @@ fun NeumorphicFunctionalButton(
           Modifier
             .neumorphicExtruded(
               shape = IosSharpButtonShape,
-              elevation = if (compact) 3.5.dp else 5.dp,
-              blurRadius = if (compact) 7.dp else 10.dp,
+              elevation = if (compact) 4.dp else 5.5.dp,
+              blurRadius = if (compact) 8.dp else 11.dp,
               surfaceColor = fillColor,
               showBorder = true,
-              borderAlpha = 0.45f,
+              borderAlpha = 0.55f,
               neu = neu
             )
             .clickable(onClick = onClick)
         } else {
           Modifier.neumorphicInset(
             shape = IosSharpButtonShape,
-            depth = 2.dp,
-            blurRadius = 4.dp,
+            depth = 2.5.dp,
+            blurRadius = 5.dp,
             surfaceColor = fillColor,
             neu = neu
           )
@@ -423,7 +518,7 @@ fun NeumorphicFunctionalButton(
 }
 
 /**
- * Reusable ui-neumorphism Tactile Soft-UI Switch (Inset Track + Extruded Circular/Squircle Thumb).
+ * Reusable ui-neumorphism Tactile 3D Soft-UI Switch (Carved Inset Track + 3D Extruded Dome Thumb with LED indicator dot).
  */
 @Composable
 fun NeumorphicSwitch(
@@ -434,12 +529,12 @@ fun NeumorphicSwitch(
 ) {
   val neu = LocalNeumorphicColors.current
   val thumbOffset by animateDpAsState(
-    targetValue = if (checked) 22.dp else 2.dp,
+    targetValue = if (checked) 23.dp else 3.dp,
     animationSpec = spring(),
     label = "neu_switch_offset"
   )
   val trackBg by animateColorAsState(
-    targetValue = if (checked) lerp(neu.surfaceInset, accentColor, 0.26f) else neu.surfaceInset,
+    targetValue = if (checked) lerp(neu.surfaceInset, accentColor, 0.28f) else neu.surfaceInset,
     animationSpec = spring(),
     label = "neu_switch_bg"
   )
@@ -450,10 +545,10 @@ fun NeumorphicSwitch(
       .height(30.dp)
       .neumorphicInset(
         shape = IosSharpButtonShape,
-        depth = 2.5.dp,
-        blurRadius = 5.dp,
+        depth = 3.dp,
+        blurRadius = 6.dp,
         surfaceColor = trackBg,
-        borderColor = if (checked) accentColor.copy(alpha = 0.55f) else neu.hairlineDivider
+        borderColor = if (checked) accentColor.copy(alpha = 0.55f) else null
       )
       .clickable { onCheckedChange(!checked) },
     contentAlignment = Alignment.CenterStart
@@ -464,19 +559,28 @@ fun NeumorphicSwitch(
         .size(24.dp)
         .neumorphicExtruded(
           shape = CircleShape,
-          elevation = 2.dp,
-          blurRadius = 4.dp,
+          elevation = 2.5.dp,
+          blurRadius = 5.dp,
           surfaceColor = if (checked) accentColor else neu.surfaceRaised,
           showBorder = true,
-          borderAlpha = 0.45f
-        )
-    )
+          borderAlpha = 0.55f
+        ),
+      contentAlignment = Alignment.Center
+    ) {
+      Box(
+        modifier = Modifier
+          .size(6.dp)
+          .clip(CircleShape)
+          .background(if (checked) Color.White else neu.darkShadow.copy(alpha = 0.65f))
+      )
+    }
   }
 }
 
 /**
- * Full-bleed Single-Hue Neumorphic Soft-UI Backdrop.
- * Provides a calm, matte tactile canvas so extruded & inset shadow geometry across cards pops vividly.
+ * Full-bleed Sculpted 3D Neumorphic Soft-UI Backdrop.
+ * Uses a cohesive matte surface tone so both #FFFFFF top-left specular highlights
+ * and cool bottom-right shadows pop with true 3D physical extrusion.
  */
 @Composable
 fun IosAmbientGlassBackdrop(
@@ -490,9 +594,9 @@ fun IosAmbientGlassBackdrop(
       .background(
         Brush.verticalGradient(
           colors = listOf(
-            lerp(neu.baseBg, neu.bevelHighlight, 0.14f),
+            lerp(neu.baseBg, neu.bevelHighlight, 0.06f),
             neu.baseBg,
-            lerp(neu.baseBg, neu.darkShadow, 0.06f)
+            lerp(neu.baseBg, neu.darkShadow, 0.08f)
           )
         )
       ),
@@ -501,21 +605,21 @@ fun IosAmbientGlassBackdrop(
 }
 
 /**
- * Neumorphic Raised Card Modifier (drop-in replacement for all iosFrostedGlassCard surfaces).
+ * Neumorphic 3D Raised Card Modifier (drop-in replacement for all iosFrostedGlassCard surfaces).
  */
 @Composable
 fun Modifier.iosFrostedGlassCard(
   accentColor: Color = LocalNeumorphicColors.current.primaryAccent,
   shape: Shape = IosSharpCardShape,
   borderWidth: Dp = 1.dp,
-  borderAlpha: Float = 0.30f
+  borderAlpha: Float = 0.38f
 ): Modifier {
   return this.neumorphicExtruded(
     shape = shape,
-    elevation = 4.5.dp,
-    blurRadius = 9.dp,
+    elevation = 5.5.dp,
+    blurRadius = 11.dp,
     accentTint = accentColor,
-    accentTintAlpha = 0.03f,
+    accentTintAlpha = 0.035f,
     showBorder = borderWidth > 0.dp,
     borderAlpha = borderAlpha
   )

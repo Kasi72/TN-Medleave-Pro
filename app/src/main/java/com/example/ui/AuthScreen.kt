@@ -546,35 +546,51 @@ fun AuthScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
               ) {
-                OutlinedTextField(
-                  value = pinInputText,
-                  onValueChange = { raw ->
-                    val digits = raw.filter { it.isDigit() }.take(4)
-                    pinInputText = digits
-                    if (digits.length == 4) {
-                      if (BiometricLockManager.verifyPin(context, digits)) {
-                        errorMsg = null
-                        onBiometricSignInSuccess()
-                      } else {
-                        errorMsg = "Incorrect 4-digit Executive PIN (Default: $configuredPin)"
-                      }
-                    }
-                  },
-                  label = { Text("4-Digit PIN (e.g. $configuredPin)", color = neu.textSecondary) },
-                  singleLine = true,
-                  shape = IosSharpButtonShape,
-                  colors = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = neu.textPrimary,
-                    unfocusedTextColor = neu.textPrimary,
-                    focusedBorderColor = neu.primaryAccent,
-                    unfocusedBorderColor = neu.hairlineDivider
-                  ),
+                Box(
                   modifier = Modifier
                     .weight(1f)
-                    .testTag("front_page_pin_input")
-                )
+                    .neumorphicInset(
+                      shape = IosSharpButtonShape,
+                      depth = 2.5.dp,
+                      blurRadius = 5.dp,
+                      neu = neu
+                    )
+                ) {
+                  OutlinedTextField(
+                    value = pinInputText,
+                    onValueChange = { raw ->
+                      val digits = raw.filter { it.isDigit() }.take(4)
+                      pinInputText = digits
+                      if (digits.length == 4) {
+                        if (BiometricLockManager.verifyPin(context, digits)) {
+                          errorMsg = null
+                          onBiometricSignInSuccess()
+                        } else {
+                          errorMsg = "Incorrect 4-digit Executive PIN (Default: $configuredPin)"
+                        }
+                      }
+                    },
+                    label = { Text("4-Digit PIN (e.g. $configuredPin)", color = neu.textSecondary) },
+                    singleLine = true,
+                    shape = IosSharpButtonShape,
+                    colors = OutlinedTextFieldDefaults.colors(
+                      focusedTextColor = neu.textPrimary,
+                      unfocusedTextColor = neu.textPrimary,
+                      focusedBorderColor = neu.primaryAccent.copy(alpha = 0.55f),
+                      unfocusedBorderColor = Color.Transparent,
+                      focusedContainerColor = Color.Transparent,
+                      unfocusedContainerColor = Color.Transparent
+                    ),
+                    modifier = Modifier
+                      .fillMaxWidth()
+                      .testTag("front_page_pin_input")
+                  )
+                }
 
-                Button(
+                NeumorphicFunctionalButton(
+                  text = "Unlock",
+                  role = com.example.ui.theme.ActionButtonRole.VERIFY_APPROVE,
+                  icon = Icons.Default.LockOpen,
                   onClick = {
                     if (BiometricLockManager.verifyPin(context, pinInputText)) {
                       errorMsg = null
@@ -582,18 +598,8 @@ fun AuthScreen(
                     } else {
                       errorMsg = "Incorrect 4-digit Executive PIN (Default: $configuredPin)"
                     }
-                  },
-                  shape = IosSharpButtonShape,
-                  colors = ButtonDefaults.buttonColors(
-                    containerColor = actions.verifyApprove,
-                    contentColor = Color.White
-                  ),
-                  modifier = Modifier.height(52.dp)
-                ) {
-                  Icon(Icons.Default.LockOpen, contentDescription = null, modifier = Modifier.size(18.dp))
-                  Spacer(modifier = Modifier.width(6.dp))
-                  Text("Unlock", fontWeight = FontWeight.Bold)
-                }
+                  }
+                )
               }
             }
           }
@@ -653,27 +659,21 @@ fun AuthScreen(
             }
           }
 
-          // Divider between Biometric Sign-In and Google Sign-In
+          // Grooved 3D Neumorphic Divider between Biometric Sign-In and Google Sign-In
           Row(
             modifier = Modifier
               .fillMaxWidth()
               .padding(vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
           ) {
-            HorizontalDivider(
-              modifier = Modifier.weight(1f),
-              color = neu.hairlineDivider
-            )
+            NeumorphicGroovedDivider(modifier = Modifier.weight(1f))
             Text(
               text = "  CLOUD ACCOUNT SYNC  ",
               fontFamily = JetBrainsMonoFontFamily,
               fontSize = 10.sp,
               color = neu.textSecondary
             )
-            HorizontalDivider(
-              modifier = Modifier.weight(1f),
-              color = neu.hairlineDivider
-            )
+            NeumorphicGroovedDivider(modifier = Modifier.weight(1f))
           }
 
           Spacer(modifier = Modifier.height(6.dp))

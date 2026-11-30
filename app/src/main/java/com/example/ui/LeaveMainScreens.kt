@@ -67,6 +67,7 @@ import com.example.domain.RecordAttachmentMeta
 import com.example.domain.SrReconciliationState
 import com.example.domain.SmartDuplicateLeaveGuardEngine
 import com.example.domain.TnHolidays2027Catalog
+import com.example.ui.theme.ActionButtonRole
 import com.example.ui.theme.BadgeClGreen
 import com.example.ui.theme.BadgeColCyan
 import com.example.ui.theme.BadgeElNeutral
@@ -1449,19 +1450,12 @@ fun LedgerTabScreen(
                   color = neu.textPrimary
                 )
                 Spacer(modifier = Modifier.height(6.dp))
-                val emptyActions = LocalFunctionalActionColors.current
-                Button(
-                  onClick = onOpenAddDialog,
-                  shape = IosSharpButtonShape,
-                  colors = ButtonDefaults.buttonColors(
-                    containerColor = emptyActions.createPrimary,
-                    contentColor = Color.White
-                  )
-                ) {
-                  Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                  Spacer(modifier = Modifier.width(6.dp))
-                  Text("Log Leave / Duty", fontWeight = FontWeight.Bold)
-                }
+                NeumorphicFunctionalButton(
+                  text = "Log Leave / Duty",
+                  role = ActionButtonRole.CREATE_PRIMARY,
+                  icon = Icons.Default.Add,
+                  onClick = onOpenAddDialog
+                )
               }
             }
           }
@@ -2052,22 +2046,15 @@ fun OptimizerTabScreen(
                 )
               }
               Spacer(modifier = Modifier.height(10.dp))
-              val rangeActions = LocalFunctionalActionColors.current
-              Button(
+              NeumorphicFunctionalButton(
+                text = "Calculate Optimal Credit Mix",
+                role = ActionButtonRole.AI_OPTIMIZE,
+                icon = Icons.Default.TrendingUp,
                 onClick = { onRunCustomRange(startInput, endInput) },
-                shape = IosSharpButtonShape,
-                colors = ButtonDefaults.buttonColors(
-                  containerColor = rangeActions.aiOptimize,
-                  contentColor = Color.White
-                ),
                 modifier = Modifier
                   .fillMaxWidth()
                   .testTag("analyze_range_button")
-              ) {
-                Icon(Icons.Default.TrendingUp, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Calculate Optimal Credit Mix", fontWeight = FontWeight.Bold)
-              }
+              )
 
               state.customAnalysis?.let { analysis ->
                 Spacer(modifier = Modifier.height(12.dp))
@@ -2669,21 +2656,15 @@ private fun SmartBridgeCard(
       )
 
       Spacer(modifier = Modifier.height(12.dp))
-      Button(
+      NeumorphicFunctionalButton(
+        text = "Auto-Log Recommended Credits to 2026 Ledger",
+        role = ActionButtonRole.CREATE_PRIMARY,
+        icon = Icons.Default.CheckCircle,
         onClick = onApply,
-        shape = IosSharpButtonShape,
-        colors = ButtonDefaults.buttonColors(
-          containerColor = actions.createPrimary,
-          contentColor = Color.White
-        ),
         modifier = Modifier
           .fillMaxWidth()
           .testTag("apply_bridge_${bridge.id}")
-      ) {
-        Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
-        Spacer(modifier = Modifier.width(8.dp))
-        Text("Auto-Log Recommended Credits to 2026 Ledger", fontWeight = FontWeight.Bold)
-      }
+      )
     }
   }
 }

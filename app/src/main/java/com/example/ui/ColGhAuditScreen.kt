@@ -308,38 +308,22 @@ fun ColGhAuditTabScreen(
 
           Spacer(modifier = Modifier.height(14.dp))
 
-          val auditActions = LocalFunctionalActionColors.current
-          // One-Tap Auto-Reconcile Button
-          Button(
+          // One-Tap 3D Neumorphic Auto-Reconcile Keycap Button
+          NeumorphicFunctionalButton(
+            text = if (audit.unaccountedColCount > 0) {
+              "Auto-Reconcile & Pair ${audit.unaccountedColCount} Unpaired COL"
+            } else {
+              "100% of COLs Accounted & Paired (Re-Verify)"
+            },
+            role = com.example.ui.theme.ActionButtonRole.VERIFY_APPROVE,
+            icon = Icons.Default.AutoFixHigh,
             onClick = {
               onAutoReconcileYear(if (showAllYears) null else state.selectedYear)
             },
-            shape = IosSharpButtonShape,
-            colors = ButtonDefaults.buttonColors(
-              containerColor = auditActions.verifyApprove,
-              contentColor = Color.White
-            ),
-            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
             modifier = Modifier
               .fillMaxWidth()
-              .height(48.dp)
               .testTag("auto_reconcile_col_gh_button")
-          ) {
-            Icon(Icons.Default.AutoFixHigh, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-              text = if (audit.unaccountedColCount > 0) {
-                "Auto-Reconcile & Pair ${audit.unaccountedColCount} Unpaired COL"
-              } else {
-                "100% of COLs Accounted & Paired (Re-Verify)"
-              },
-              fontWeight = FontWeight.Bold,
-              fontSize = 13.sp,
-              maxLines = 1,
-              softWrap = false,
-              overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-            )
-          }
+          )
         }
       }
     }
@@ -737,24 +721,17 @@ fun ColGhAuditTabScreen(
         }
       },
       confirmButton = {
-        val pairActions = LocalFunctionalActionColors.current
-        Button(
+        NeumorphicFunctionalButton(
+          text = "Confirm Pairing",
+          role = com.example.ui.theme.ActionButtonRole.VERIFY_APPROVE,
+          icon = Icons.Default.Link,
           onClick = {
             if (customGhDate.matches(Regex("^[0-9]{4}-[0-9]{2}-[0-9]{2}$"))) {
               onPairColWithGh(auditItem.colRecordId, customGhDate)
               manualPairItem = null
             }
-          },
-          shape = IosSharpButtonShape,
-          colors = ButtonDefaults.buttonColors(
-            containerColor = pairActions.verifyApprove,
-            contentColor = Color.White
-          )
-        ) {
-          Icon(Icons.Default.Link, contentDescription = null, modifier = Modifier.size(18.dp))
-          Spacer(modifier = Modifier.width(6.dp))
-          Text("Confirm Pairing")
-        }
+          }
+        )
       },
       dismissButton = {
         TextButton(onClick = { manualPairItem = null }) {
@@ -822,24 +799,17 @@ fun ColGhAuditTabScreen(
         }
       },
       confirmButton = {
-        val claimActions = LocalFunctionalActionColors.current
-        Button(
+        NeumorphicFunctionalButton(
+          text = "Log & Pair COL",
+          role = com.example.ui.theme.ActionButtonRole.VERIFY_APPROVE,
+          icon = Icons.Default.EventAvailable,
           onClick = {
             if (newColDate.matches(Regex("^[0-9]{4}-[0-9]{2}-[0-9]{2}$"))) {
               onAvailUnusedGhAsCol(newColDate, ghRec, colNotes)
               claimUnusedGhRecord = null
             }
-          },
-          shape = IosSharpButtonShape,
-          colors = ButtonDefaults.buttonColors(
-            containerColor = claimActions.verifyApprove,
-            contentColor = Color.White
-          )
-        ) {
-          Icon(Icons.Default.EventAvailable, contentDescription = null, modifier = Modifier.size(18.dp))
-          Spacer(modifier = Modifier.width(6.dp))
-          Text("Log & Pair COL")
-        }
+          }
+        )
       },
       dismissButton = {
         TextButton(onClick = { claimUnusedGhRecord = null }) {
@@ -1169,7 +1139,7 @@ private fun ColGhAuditSquircleCard(
               }
             }
 
-            HorizontalDivider(color = neu.hairlineDivider)
+            NeumorphicGroovedDivider(accentTint = statusAccent)
 
             Row(
               verticalAlignment = Alignment.CenterVertically,

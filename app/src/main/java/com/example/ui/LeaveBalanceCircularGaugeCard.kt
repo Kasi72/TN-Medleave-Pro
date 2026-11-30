@@ -129,6 +129,7 @@ fun MiniCircularQuotaRing(
   centerText: String? = null,
   centerTextColor: Color = accentColor
 ) {
+  val neu = com.example.ui.theme.LocalNeumorphicColors.current
   val clampedRemaining = remainingFraction.coerceIn(0f, 1f)
   val animatedRemaining by animateFloatAsState(
     targetValue = clampedRemaining,
@@ -137,7 +138,17 @@ fun MiniCircularQuotaRing(
   )
 
   Box(
-    modifier = modifier.size(size),
+    modifier = modifier
+      .size(size)
+      .neumorphicInset(
+        shape = CircleShape,
+        depth = 2.dp,
+        blurRadius = 4.dp,
+        accentTint = accentColor,
+        accentTintAlpha = 0.05f,
+        neu = neu
+      )
+      .padding(2.dp),
     contentAlignment = Alignment.Center
   ) {
     Canvas(modifier = Modifier.fillMaxSize()) {
@@ -197,8 +208,8 @@ fun MiniCircularQuotaRing(
         text = centerText,
         fontFamily = JetBrainsMonoFontFamily,
         fontWeight = FontWeight.Bold,
-        fontSize = 10.sp,
-        lineHeight = 12.sp,
+        fontSize = 9.5.sp,
+        lineHeight = 11.sp,
         color = centerTextColor,
         maxLines = 1,
         softWrap = false
@@ -571,16 +582,16 @@ fun EnterpriseLeaveBalanceCircularCard(
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically
       ) {
-        // Left: Extruded Circular Dial Bezel + Inset Gauge Track (ui-neumorphism ProgressCircular)
+        // Left: Extruded Circular Dial Bezel + Carved Inset Gauge Track + 3D Extruded Center Medallion (ui-neumorphism ProgressCircular)
         Box(
           modifier = Modifier
             .size(182.dp)
             .neumorphicExtruded(
               shape = CircleShape,
-              elevation = 5.dp,
-              blurRadius = 10.dp,
+              elevation = 6.dp,
+              blurRadius = 12.dp,
               showBorder = true,
-              borderAlpha = 0.28f,
+              borderAlpha = 0.42f,
               neu = neu
             )
             .clickable { showUsedInCenter = !showUsedInCenter }
@@ -588,9 +599,11 @@ fun EnterpriseLeaveBalanceCircularCard(
           contentAlignment = Alignment.Center
         ) {
           val trackBaseColor = neu.surfaceInset
-          val tickActiveColor = animatedPrimaryColor.copy(alpha = 0.72f)
-          val tickUsedColor = activeMetrics.usedColor.copy(alpha = 0.48f)
-          val tickIdleColor = neu.darkShadow.copy(alpha = 0.35f)
+          val trackInnerDarkShadow = neu.darkShadow.copy(alpha = if (neu.isDark) 0.85f else 0.72f)
+          val trackInnerLightHighlight = neu.lightShadow.copy(alpha = if (neu.isDark) 0.70f else 0.96f)
+          val tickActiveColor = animatedPrimaryColor.copy(alpha = 0.78f)
+          val tickUsedColor = activeMetrics.usedColor.copy(alpha = 0.52f)
+          val tickIdleColor = neu.darkShadow.copy(alpha = 0.40f)
 
           Canvas(modifier = Modifier.fillMaxSize()) {
             val canvasSize = size.minDimension
@@ -628,13 +641,13 @@ fun EnterpriseLeaveBalanceCircularCard(
               )
             }
 
-            // B. Primary Outer Ring (Remaining vs. Used Leave Credits)
-            val mainStrokePx = 14.dp.toPx()
+            // B. Primary Outer Ring (3D Carved Inset Channel + Remaining vs. Used Leave Credits)
+            val mainStrokePx = 14.5.dp.toPx()
             val mainRadius = outerRadius - 14.dp.toPx()
             val mainTopLeft = Offset(centerOffset.x - mainRadius, centerOffset.y - mainRadius)
             val mainArcSize = Size(mainRadius * 2f, mainRadius * 2f)
 
-            // Base Track
+            // 1. Carved Inset Circular Channel Base
             drawArc(
               color = trackBaseColor,
               startAngle = -90f,
@@ -642,7 +655,27 @@ fun EnterpriseLeaveBalanceCircularCard(
               useCenter = false,
               topLeft = mainTopLeft,
               size = mainArcSize,
-              style = Stroke(width = mainStrokePx, cap = StrokeCap.Round)
+              style = Stroke(width = mainStrokePx + 2.dp.toPx(), cap = StrokeCap.Round)
+            )
+            // 2. Top-Left Inner Shadow Rim inside the carved channel
+            drawArc(
+              color = trackInnerDarkShadow,
+              startAngle = 135f,
+              sweepAngle = 180f,
+              useCenter = false,
+              topLeft = Offset(mainTopLeft.x + 1.dp.toPx(), mainTopLeft.y + 1.dp.toPx()),
+              size = mainArcSize,
+              style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
+            )
+            // 3. Bottom-Right Inner Specular Highlight Rim inside the carved channel
+            drawArc(
+              color = trackInnerLightHighlight,
+              startAngle = -45f,
+              sweepAngle = 180f,
+              useCenter = false,
+              topLeft = Offset(mainTopLeft.x - 1.dp.toPx(), mainTopLeft.y - 1.dp.toPx()),
+              size = mainArcSize,
+              style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
             )
 
             // Used Leave Credits Segment (Amber/Coral arc for consumed credits)
@@ -654,8 +687,8 @@ fun EnterpriseLeaveBalanceCircularCard(
               drawArc(
                 brush = Brush.linearGradient(
                   colors = listOf(
-                    activeMetrics.usedColor.copy(alpha = 0.85f),
-                    Color(0xFFFB7185).copy(alpha = 0.85f)
+                    activeMetrics.usedColor.copy(alpha = 0.88f),
+                    Color(0xFFFB7185).copy(alpha = 0.88f)
                   )
                 ),
                 startAngle = usedStartAngle,
@@ -667,14 +700,14 @@ fun EnterpriseLeaveBalanceCircularCard(
               )
             }
 
-            // Remaining Leave Balance Segment (Vibrant Primary Gradient Arc + Glowing Tip)
+            // Remaining Leave Balance Segment (Vibrant 3D Convex Primary Gradient Arc + Glowing Tip)
             if (animatedRemFraction > 0.01f) {
               val gapDeg = if (animatedRemFraction > 0.03f && animatedUsedFraction > 0.03f) 6f else 0f
               val remSweepAngle = ((animatedRemFraction * 360f) - (gapDeg / 2f)).coerceAtLeast(4f)
 
               // Soft ambient glow behind remaining arc
               drawArc(
-                color = animatedPrimaryColor.copy(alpha = 0.22f),
+                color = animatedPrimaryColor.copy(alpha = 0.25f),
                 startAngle = -90f,
                 sweepAngle = remSweepAngle,
                 useCenter = false,
@@ -700,6 +733,17 @@ fun EnterpriseLeaveBalanceCircularCard(
                 style = Stroke(width = mainStrokePx, cap = StrokeCap.Round)
               )
 
+              // Specular 3D Top Highlight Ribbon on the Remaining Arc
+              drawArc(
+                color = Color.White.copy(alpha = 0.42f),
+                startAngle = -90f,
+                sweepAngle = remSweepAngle,
+                useCenter = false,
+                topLeft = mainTopLeft,
+                size = mainArcSize,
+                style = Stroke(width = mainStrokePx * 0.28f, cap = StrokeCap.Round)
+              )
+
               // Glowing End-Cap Orb on the Remaining Arc Tip
               val tipAngleRad = Math.toRadians((-90f + remSweepAngle).toDouble())
               val tipOffset = Offset(
@@ -708,21 +752,21 @@ fun EnterpriseLeaveBalanceCircularCard(
               )
               drawCircle(
                 color = Color.White,
-                radius = 3.5.dp.toPx(),
+                radius = 3.8.dp.toPx(),
                 center = tipOffset
               )
             }
 
             // C. Inner Concentric Multi-Pool Activity Rings (CL / RH / COL simultaneous rings)
-            val innerStrokePx = 4.dp.toPx()
-            val ringGap = 6.5.dp.toPx()
+            val innerStrokePx = 3.8.dp.toPx()
+            val ringGap = 6.dp.toPx()
 
             // Inner Ring 1: CL Remaining
-            val clRadius = mainRadius - (mainStrokePx / 2f) - 8.dp.toPx()
+            val clRadius = mainRadius - (mainStrokePx / 2f) - 7.5.dp.toPx()
             val clTopLeft = Offset(centerOffset.x - clRadius, centerOffset.y - clRadius)
             val clSize = Size(clRadius * 2f, clRadius * 2f)
             drawArc(
-              color = BadgeClGreen.copy(alpha = 0.14f),
+              color = BadgeClGreen.copy(alpha = 0.16f),
               startAngle = -90f,
               sweepAngle = 360f,
               useCenter = false,
@@ -731,7 +775,7 @@ fun EnterpriseLeaveBalanceCircularCard(
               style = Stroke(width = innerStrokePx, cap = StrokeCap.Round)
             )
             drawArc(
-              color = BadgeClGreen.copy(alpha = 0.85f),
+              color = BadgeClGreen.copy(alpha = 0.88f),
               startAngle = -90f,
               sweepAngle = (animatedClFraction * 360f).coerceAtLeast(4f),
               useCenter = false,
@@ -745,7 +789,7 @@ fun EnterpriseLeaveBalanceCircularCard(
             val rhTopLeft = Offset(centerOffset.x - rhRadius, centerOffset.y - rhRadius)
             val rhSize = Size(rhRadius * 2f, rhRadius * 2f)
             drawArc(
-              color = Color(0xFF38BDF8).copy(alpha = 0.14f),
+              color = Color(0xFF38BDF8).copy(alpha = 0.16f),
               startAngle = -90f,
               sweepAngle = 360f,
               useCenter = false,
@@ -754,7 +798,7 @@ fun EnterpriseLeaveBalanceCircularCard(
               style = Stroke(width = innerStrokePx, cap = StrokeCap.Round)
             )
             drawArc(
-              color = Color(0xFF38BDF8).copy(alpha = 0.85f),
+              color = Color(0xFF38BDF8).copy(alpha = 0.88f),
               startAngle = -90f,
               sweepAngle = (animatedRhFraction * 360f).coerceAtLeast(4f),
               useCenter = false,
@@ -768,7 +812,7 @@ fun EnterpriseLeaveBalanceCircularCard(
             val colTopLeft = Offset(centerOffset.x - colRadius, centerOffset.y - colRadius)
             val colSize = Size(colRadius * 2f, colRadius * 2f)
             drawArc(
-              color = BadgePlGold.copy(alpha = 0.14f),
+              color = BadgePlGold.copy(alpha = 0.16f),
               startAngle = -90f,
               sweepAngle = 360f,
               useCenter = false,
@@ -777,7 +821,7 @@ fun EnterpriseLeaveBalanceCircularCard(
               style = Stroke(width = innerStrokePx, cap = StrokeCap.Round)
             )
             drawArc(
-              color = BadgePlGold.copy(alpha = 0.90f),
+              color = BadgePlGold.copy(alpha = 0.92f),
               startAngle = -90f,
               sweepAngle = (animatedColFraction * 360f).coerceAtLeast(4f),
               useCenter = false,
@@ -787,7 +831,7 @@ fun EnterpriseLeaveBalanceCircularCard(
             )
           }
 
-          // Center Hub Digital Readout
+          // 3D Extruded Circular Center Hub Medallion (Signature ui-neumorphism ProgressCircular Dome)
           val centerPercent = if (showUsedInCenter) {
             (activeMetrics.usedFraction * 100).roundToInt()
           } else {
@@ -800,55 +844,71 @@ fun EnterpriseLeaveBalanceCircularCard(
           }
           val centerAccent = if (showUsedInCenter) activeMetrics.usedColor else animatedPrimaryColor
 
-          Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-            modifier = Modifier.padding(24.dp)
-          ) {
-            Box(
-              modifier = Modifier.neumorphicInset(
-                shape = RoundedCornerShape(6.dp),
-                depth = 1.5.dp,
-                blurRadius = 3.dp,
+          Box(
+            modifier = Modifier
+              .size(92.dp)
+              .neumorphicExtruded(
+                shape = CircleShape,
+                elevation = 4.dp,
+                blurRadius = 8.dp,
                 accentTint = centerAccent,
-                accentTintAlpha = 0.14f,
-                borderColor = centerAccent.copy(alpha = 0.30f),
+                accentTintAlpha = 0.05f,
+                showBorder = true,
+                borderAlpha = 0.45f,
                 neu = neu
-              )
+              ),
+            contentAlignment = Alignment.Center
+          ) {
+            Column(
+              horizontalAlignment = Alignment.CenterHorizontally,
+              verticalArrangement = Arrangement.Center,
+              modifier = Modifier.padding(6.dp)
             ) {
+              Box(
+                modifier = Modifier.neumorphicInset(
+                  shape = RoundedCornerShape(6.dp),
+                  depth = 1.5.dp,
+                  blurRadius = 3.dp,
+                  accentTint = centerAccent,
+                  accentTintAlpha = 0.14f,
+                  borderColor = centerAccent.copy(alpha = 0.30f),
+                  neu = neu
+                )
+              ) {
+                Text(
+                  text = if (showUsedInCenter) "USED" else "REMAINING",
+                  fontFamily = JetBrainsMonoFontFamily,
+                  fontSize = 7.5.sp,
+                  lineHeight = 9.sp,
+                  fontWeight = FontWeight.Bold,
+                  color = centerAccent,
+                  maxLines = 1,
+                  softWrap = false,
+                  modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.5.dp)
+                )
+              }
+              Spacer(modifier = Modifier.height(2.dp))
               Text(
-                text = if (showUsedInCenter) "USED" else "REMAINING",
+                text = centerDaysText,
                 fontFamily = JetBrainsMonoFontFamily,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 19.sp,
+                lineHeight = 22.sp,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                softWrap = false
+              )
+              Text(
+                text = "$centerPercent% of ${formatGaugeDays(activeMetrics.totalEntitlement)}d",
+                fontFamily = JetBrainsMonoFontFamily,
+                fontWeight = FontWeight.SemiBold,
                 fontSize = 8.sp,
                 lineHeight = 10.sp,
-                fontWeight = FontWeight.Bold,
-                color = centerAccent,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
-                softWrap = false,
-                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                softWrap = false
               )
             }
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-              text = centerDaysText,
-              fontFamily = JetBrainsMonoFontFamily,
-              fontWeight = FontWeight.ExtraBold,
-              fontSize = 21.sp,
-              lineHeight = 24.sp,
-              color = MaterialTheme.colorScheme.onSurface,
-              maxLines = 1,
-              softWrap = false
-            )
-            Text(
-              text = "$centerPercent% of ${formatGaugeDays(activeMetrics.totalEntitlement)}d",
-              fontFamily = JetBrainsMonoFontFamily,
-              fontWeight = FontWeight.SemiBold,
-              fontSize = 9.sp,
-              lineHeight = 11.sp,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-              maxLines = 1,
-              softWrap = false
-            )
           }
         }
 

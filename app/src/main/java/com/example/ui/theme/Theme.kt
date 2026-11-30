@@ -239,9 +239,9 @@ private val SkyWhiteNeumorphicColors = NeumorphicColors(
   bevelHighlight = NeuSkyBevel,
   primaryAccent = SkyPrimary,
   secondaryAccent = ActionShareLight,
-  textPrimary = Color(0xFF0F2942),
-  textSecondary = Color(0xFF476582),
-  hairlineDivider = Color(0xFFB5D2EE).copy(alpha = 0.65f)
+  textPrimary = Color(0xFF0C233B),
+  textSecondary = Color(0xFF3F5E7A),
+  hairlineDivider = Color(0xFFA3C0DF).copy(alpha = 0.68f)
 )
 
 private val CloudWhiteNeumorphicColors = NeumorphicColors(
@@ -252,11 +252,11 @@ private val CloudWhiteNeumorphicColors = NeumorphicColors(
   lightShadow = NeuLightShadowLight,
   darkShadow = NeuLightShadowDark,
   bevelHighlight = NeuLightBevel,
-  primaryAccent = SkyPrimary,
+  primaryAccent = Color(0xFF2563EB),
   secondaryAccent = ActionShareLight,
-  textPrimary = Color(0xFF0F2942),
-  textSecondary = Color(0xFF526A84),
-  hairlineDivider = Color(0xFFC2D2E6).copy(alpha = 0.65f)
+  textPrimary = Color(0xFF1A2536),
+  textSecondary = Color(0xFF4E627C),
+  hairlineDivider = Color(0xFFB8C4D8).copy(alpha = 0.68f)
 )
 
 private val DarkNeumorphicColors = NeumorphicColors(
@@ -271,7 +271,7 @@ private val DarkNeumorphicColors = NeumorphicColors(
   secondaryAccent = ActionShareDark,
   textPrimary = Color(0xFFF1F5F9),
   textSecondary = Color(0xFF94A3B8),
-  hairlineDivider = Color(0xFF333F52).copy(alpha = 0.72f)
+  hairlineDivider = Color(0xFF3B4454).copy(alpha = 0.72f)
 )
 
 val LocalNeumorphicColors = compositionLocalOf { SkyWhiteNeumorphicColors }
@@ -284,21 +284,21 @@ enum class AppThemeMode(
 ) {
   SKY_WHITE(
     id = "sky_white",
-    displayName = "Sky Blue & White",
-    shortBadge = "SKY WHITE",
-    subtitle = "Airy Light Sky-Blue Canvas & Crisp White Neumorphism"
+    displayName = "3D Sky Soft-UI",
+    shortBadge = "3D SKY",
+    subtitle = "Sculpted Sky-Azure 3D Neumorphism & Convex Domes"
   ),
   WHITE_CLINICAL(
     id = "white_clinical",
-    displayName = "Pure White Cloud",
-    shortBadge = "CLOUD WHITE",
-    subtitle = "Ultra-Crisp Porcelain White Daylight Soft UI"
+    displayName = "3D Pearl Ice",
+    shortBadge = "3D PEARL",
+    subtitle = "Classic ui-neumorphism Pearl-Alabaster 3D Relief"
   ),
   DARK_OBSIDIAN(
     id = "dark_obsidian",
-    displayName = "Dark Sky Obsidian",
-    shortBadge = "DARK SKY",
-    subtitle = "Midnight Slate Neumorphism with Luminous Sky Accent"
+    displayName = "3D Dark Velvet",
+    shortBadge = "3D DARK",
+    subtitle = "Obsidian Slate 3D Neumorphism & Luminous Bevels"
   );
 
   companion object {

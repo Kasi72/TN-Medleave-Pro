@@ -1256,15 +1256,22 @@ private fun IosSquircleBottomTabBar(
                 if (isSelected) {
                   Modifier.neumorphicInset(
                     shape = IosSharpTabShape,
-                    depth = 2.5.dp,
-                    blurRadius = 5.dp,
+                    depth = 3.dp,
+                    blurRadius = 6.dp,
                     accentTint = neu.primaryAccent,
                     accentTintAlpha = 0.08f,
-                    borderColor = neu.primaryAccent.copy(alpha = 0.32f),
+                    borderColor = neu.primaryAccent.copy(alpha = 0.35f),
                     neu = neu
                   )
                 } else {
-                  Modifier.clip(IosSharpTabShape)
+                  Modifier.neumorphicExtruded(
+                    shape = IosSharpTabShape,
+                    elevation = 2.5.dp,
+                    blurRadius = 5.dp,
+                    showBorder = true,
+                    borderAlpha = 0.28f,
+                    neu = neu
+                  )
                 }
               )
               .clickable { onSelectTab(index) }
@@ -1282,11 +1289,11 @@ private fun IosSquircleBottomTabBar(
                   if (isSelected) {
                     Modifier.neumorphicExtruded(
                       shape = IosSharpButtonShape,
-                      elevation = 2.5.dp,
-                      blurRadius = 5.dp,
+                      elevation = 3.dp,
+                      blurRadius = 6.dp,
                       surfaceColor = neu.primaryAccent,
                       showBorder = true,
-                      borderAlpha = 0.45f,
+                      borderAlpha = 0.55f,
                       neu = neu
                     )
                   } else {
@@ -1299,7 +1306,7 @@ private fun IosSquircleBottomTabBar(
                 imageVector = icon,
                 contentDescription = label,
                 tint = iconColor,
-                modifier = Modifier.size(if (isSelected) 16.dp else 16.dp)
+                modifier = Modifier.size(16.dp)
               )
             }
 

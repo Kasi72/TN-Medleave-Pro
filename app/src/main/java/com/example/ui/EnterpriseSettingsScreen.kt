@@ -56,6 +56,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -99,6 +100,7 @@ import com.example.domain.RemoteConfigHolidaySnapshot
 import com.example.domain.TnHolidayBackgroundSyncService
 import com.example.domain.TnHolidayRemoteConfigService
 import com.example.domain.TnHolidays2027Catalog
+import com.example.ui.theme.ActionButtonRole
 import com.example.ui.theme.AppThemeController
 import com.example.ui.theme.AppThemeMode
 import com.example.ui.theme.BadgeClGreen
@@ -995,14 +997,14 @@ private fun NotificationTogglesSubTab(
           }
 
           if (!hasOsPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            OutlinedButton(
+            NeumorphicFunctionalButton(
+              text = "Grant Permission",
+              role = ActionButtonRole.VERIFY_APPROVE,
+              compact = true,
               onClick = {
                 permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-              },
-              shape = RoundedCornerShape(10.dp)
-            ) {
-              Text("Grant Permission", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-            }
+              }
+            )
           }
         }
 
@@ -1022,7 +1024,7 @@ private fun NotificationTogglesSubTab(
           }
         )
 
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        NeumorphicGroovedDivider()
 
         // Granular Category Toggles
         SettingToggleRow(
@@ -1080,7 +1082,7 @@ private fun NotificationTogglesSubTab(
           }
         )
 
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        NeumorphicGroovedDivider()
 
         // Advance Lead Time Selector
         Text(
@@ -1147,13 +1149,15 @@ private fun NotificationTogglesSubTab(
           }
         }
 
-        val actions = LocalFunctionalActionColors.current
         // Action Row: Send Test Notification & Open Alert Center
         Row(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-          Button(
+          NeumorphicFunctionalButton(
+            text = "Send Test Alert",
+            role = ActionButtonRole.SHARE_HANDOVER,
+            icon = Icons.Default.NotificationsActive,
             onClick = {
               val sent = LeaveNotificationHelper.sendTestVerificationNotification(context)
               if (sent) {
@@ -1162,55 +1166,20 @@ private fun NotificationTogglesSubTab(
                 onShowStatusBanner("Enable Master Notifications & OS Permission to dispatch push alerts")
               }
             },
-            shape = IosSharpButtonShape,
-            colors = ButtonDefaults.buttonColors(
-              containerColor = actions.shareHandover,
-              contentColor = Color.White
-            ),
             modifier = Modifier
               .weight(1f)
               .testTag("send_test_notification_btn")
-          ) {
-            Icon(
-              imageVector = Icons.Default.NotificationsActive,
-              contentDescription = null,
-              modifier = Modifier.size(16.dp)
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-              text = "Send Test Alert",
-              fontSize = 12.sp,
-              fontWeight = FontWeight.Bold,
-              maxLines = 1,
-              softWrap = false
-            )
-          }
+          )
 
-          Button(
+          NeumorphicFunctionalButton(
+            text = "Open Alert Center",
+            role = ActionButtonRole.AI_OPTIMIZE,
+            icon = Icons.Default.AutoAwesome,
             onClick = onOpenNotificationCenter,
-            shape = IosSharpButtonShape,
-            colors = ButtonDefaults.buttonColors(
-              containerColor = actions.aiOptimize,
-              contentColor = Color.White
-            ),
             modifier = Modifier
               .weight(1f)
               .testTag("open_alert_center_from_settings_btn")
-          ) {
-            Icon(
-              imageVector = Icons.Default.AutoAwesome,
-              contentDescription = null,
-              modifier = Modifier.size(16.dp)
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-              text = "Open Alert Center",
-              fontSize = 12.sp,
-              fontWeight = FontWeight.Bold,
-              maxLines = 1,
-              softWrap = false
-            )
-          }
+          )
         }
       }
     }
@@ -1422,26 +1391,46 @@ private fun DataAndCalendarSyncSubTab(
           }
         }
 
-        OutlinedTextField(
-          value = externalFeedUrl,
-          onValueChange = {
-            externalFeedUrl = it
-            HodProfileSettingsStore.setExternalCalendarFeedUrl(context, it)
-          },
-          label = { Text("External Calendar Endpoint URL or TN G.O. Query") },
-          singleLine = true,
-          shape = RoundedCornerShape(14.dp),
+        Box(
           modifier = Modifier
             .fillMaxWidth()
-            .testTag("external_calendar_url_input")
-        )
+            .neumorphicInset(
+              shape = IosSharpWellShape,
+              depth = 3.dp,
+              blurRadius = 6.dp,
+              neu = neu
+            )
+        ) {
+          OutlinedTextField(
+            value = externalFeedUrl,
+            onValueChange = {
+              externalFeedUrl = it
+              HodProfileSettingsStore.setExternalCalendarFeedUrl(context, it)
+            },
+            label = { Text("External Calendar Endpoint URL or TN G.O. Query") },
+            singleLine = true,
+            shape = IosSharpWellShape,
+            colors = OutlinedTextFieldDefaults.colors(
+              focusedBorderColor = neu.primaryAccent.copy(alpha = 0.55f),
+              unfocusedBorderColor = Color.Transparent,
+              focusedContainerColor = Color.Transparent,
+              unfocusedContainerColor = Color.Transparent
+            ),
+            modifier = Modifier
+              .fillMaxWidth()
+              .testTag("external_calendar_url_input")
+          )
+        }
 
-        val syncActions = LocalFunctionalActionColors.current
         Row(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-          Button(
+          NeumorphicFunctionalButton(
+            text = if (holidaySyncStatus.isSyncing) "Syncing..." else "Fetch & Sync Now",
+            role = ActionButtonRole.EDIT_UTILITY,
+            icon = Icons.Default.Refresh,
+            enabled = !holidaySyncStatus.isSyncing,
             onClick = {
               HodProfileSettingsStore.setExternalCalendarFeedUrl(context, externalFeedUrl)
               onTriggerHolidaySync(
@@ -1450,65 +1439,25 @@ private fun DataAndCalendarSyncSubTab(
                 }
               )
             },
-            enabled = !holidaySyncStatus.isSyncing,
-            shape = IosSharpButtonShape,
-            colors = ButtonDefaults.buttonColors(
-              containerColor = syncActions.editUtility,
-              contentColor = Color.White
-            ),
             modifier = Modifier
               .weight(1f)
               .testTag("settings_sync_2026_2027_btn")
-          ) {
-            if (holidaySyncStatus.isSyncing) {
-              CircularProgressIndicator(
-                modifier = Modifier.size(16.dp),
-                strokeWidth = 2.dp,
-                color = Color.White
-              )
-            } else {
-              Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-            }
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-              text = if (holidaySyncStatus.isSyncing) "Syncing..." else "Fetch & Sync Now",
-              fontSize = 12.sp,
-              fontWeight = FontWeight.Bold,
-              maxLines = 1,
-              softWrap = false
-            )
-          }
+          )
 
-          Button(
+          NeumorphicFunctionalButton(
+            text = if (selectedYear == 2027L) "Active: 2027 (→26)" else "Preview 2027 Year",
+            role = ActionButtonRole.CREATE_PRIMARY,
+            icon = Icons.Default.CalendarMonth,
             onClick = {
               val nextYr = if (selectedYear == 2027L) 2026L else 2027L
               onSelectYear(nextYr)
               onShowStatusBanner("Switched active service year to $nextYr")
             },
-            shape = IosSharpButtonShape,
-            colors = ButtonDefaults.buttonColors(
-              containerColor = syncActions.createPrimary,
-              contentColor = Color.White
-            ),
             modifier = Modifier.testTag("settings_toggle_2027_year_btn")
-          ) {
-            Icon(
-              Icons.Default.CalendarMonth,
-              contentDescription = null,
-              modifier = Modifier.size(16.dp)
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-              text = if (selectedYear == 2027L) "Active: 2027 (→26)" else "Preview 2027 Year",
-              fontSize = 12.sp,
-              fontWeight = FontWeight.Bold,
-              maxLines = 1,
-              softWrap = false
-            )
-          }
+          )
         }
 
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        NeumorphicGroovedDivider()
 
         // Synchronization Toggles
         SettingToggleRow(
@@ -1608,29 +1557,65 @@ private fun DataAndCalendarSyncSubTab(
           label = "Holiday Date (YYYY-MM-DD)",
           modifier = Modifier.fillMaxWidth()
         )
-        OutlinedTextField(
-          value = newHolNameEn,
-          onValueChange = { newHolNameEn = it },
-          label = { Text("Holiday Name (English)") },
-          singleLine = true,
-          shape = RoundedCornerShape(14.dp),
-          modifier = Modifier.fillMaxWidth()
-        )
+        Box(
+          modifier = Modifier
+            .fillMaxWidth()
+            .neumorphicInset(
+              shape = IosSharpWellShape,
+              depth = 3.dp,
+              blurRadius = 6.dp,
+              neu = neu
+            )
+        ) {
+          OutlinedTextField(
+            value = newHolNameEn,
+            onValueChange = { newHolNameEn = it },
+            label = { Text("Holiday Name (English)") },
+            singleLine = true,
+            shape = IosSharpWellShape,
+            colors = OutlinedTextFieldDefaults.colors(
+              focusedBorderColor = neu.primaryAccent.copy(alpha = 0.55f),
+              unfocusedBorderColor = Color.Transparent,
+              focusedContainerColor = Color.Transparent,
+              unfocusedContainerColor = Color.Transparent
+            ),
+            modifier = Modifier.fillMaxWidth()
+          )
+        }
         Row(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.SpaceBetween,
           verticalAlignment = Alignment.CenterVertically
         ) {
-          OutlinedTextField(
-            value = newHolNameTa,
-            onValueChange = { newHolNameTa = it },
-            label = { Text("Tamil Name (Optional)") },
-            singleLine = true,
-            shape = RoundedCornerShape(14.dp),
-            modifier = Modifier.weight(1f)
-          )
+          Box(
+            modifier = Modifier
+              .weight(1f)
+              .neumorphicInset(
+                shape = IosSharpWellShape,
+                depth = 3.dp,
+                blurRadius = 6.dp,
+                neu = neu
+              )
+          ) {
+            OutlinedTextField(
+              value = newHolNameTa,
+              onValueChange = { newHolNameTa = it },
+              label = { Text("Tamil Name (Optional)") },
+              singleLine = true,
+              shape = IosSharpWellShape,
+              colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = neu.primaryAccent.copy(alpha = 0.55f),
+                unfocusedBorderColor = Color.Transparent,
+                focusedContainerColor = Color.Transparent,
+                unfocusedContainerColor = Color.Transparent
+              ),
+              modifier = Modifier.fillMaxWidth()
+            )
+          }
           Spacer(modifier = Modifier.width(10.dp))
-          Button(
+          NeumorphicFunctionalButton(
+            text = if (newHolIsRh) "+ Add RL/RH" else "+ Add GH",
+            role = ActionButtonRole.CREATE_PRIMARY,
             onClick = {
               val parsed = runCatching { LocalDate.parse(newHolDateIso) }.getOrNull()
               if (parsed != null && newHolNameEn.isNotBlank()) {
@@ -1652,11 +1637,8 @@ private fun DataAndCalendarSyncSubTab(
                   Toast.LENGTH_SHORT
                 ).show()
               }
-            },
-            shape = RoundedCornerShape(12.dp)
-          ) {
-            Text(if (newHolIsRh) "+ Add RL/RH" else "+ Add GH", fontWeight = FontWeight.Bold)
-          }
+            }
+          )
         }
       }
     }
@@ -1682,30 +1664,16 @@ private fun DataAndCalendarSyncSubTab(
           style = MaterialTheme.typography.titleSmall,
           fontWeight = FontWeight.Bold
         )
-        val icsActions = LocalFunctionalActionColors.current
-        Button(
+        NeumorphicFunctionalButton(
+          text = "Export 2026–2027 .ICS to Google / iOS Calendar",
+          role = ActionButtonRole.EXPORT_DOCS,
+          icon = Icons.Default.CalendarMonth,
           onClick = {
             CalendarIcsSyncService.exportAndShareIcsFile(context, state.allRecords)
             onShowStatusBanner("Exported 2026–2027 Leave & TN Holiday .ICS file")
           },
-          shape = IosSharpButtonShape,
-          colors = ButtonDefaults.buttonColors(
-            containerColor = icsActions.exportDocs,
-            contentColor = Color.White
-          ),
           modifier = Modifier.fillMaxWidth()
-        ) {
-          Icon(
-            Icons.Default.CalendarMonth,
-            contentDescription = null,
-            modifier = Modifier.size(18.dp)
-          )
-          Spacer(modifier = Modifier.width(8.dp))
-          Text(
-            "Export 2026–2027 .ICS to Google / iOS Calendar",
-            fontWeight = FontWeight.Bold
-          )
-        }
+        )
       }
     }
   }
@@ -2305,7 +2273,7 @@ fun AppearanceThemeSelectorCard(
           }
           Column(modifier = Modifier.weight(1f)) {
             Text(
-              text = "NEUMORPHIC SOFT-UI THEME ENGINE",
+              text = "UI-NEUMORPHISM 3D SOFT-UI ENGINE",
               style = MaterialTheme.typography.labelSmall,
               color = neu.primaryAccent,
               fontWeight = FontWeight.ExtraBold,
@@ -2315,7 +2283,7 @@ fun AppearanceThemeSelectorCard(
               overflow = TextOverflow.Ellipsis
             )
             Text(
-              text = "Sky Blue & White, Cloud White or Dark Sky",
+              text = "3D Sky Soft-UI, 3D Pearl Ice or 3D Dark Velvet",
               style = MaterialTheme.typography.titleSmall,
               fontWeight = FontWeight.ExtraBold,
               letterSpacing = (-0.2).sp,

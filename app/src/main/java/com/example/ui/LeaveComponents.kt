@@ -76,6 +76,7 @@ import com.example.domain.LedgerEnrichmentStore
 import com.example.domain.RecordAttachmentMeta
 import com.example.domain.SmartRangeSplicerEngine
 import com.example.domain.SrReconciliationState
+import com.example.ui.theme.ActionButtonRole
 import com.example.ui.theme.BadgeAdoptionPurple
 import com.example.ui.theme.BadgeClGreen
 import com.example.ui.theme.BadgeColCyan
@@ -1506,8 +1507,17 @@ fun AddLeaveRecordDialog(
       }
     },
     confirmButton = {
-      val saveActions = LocalFunctionalActionColors.current
-      Button(
+      NeumorphicFunctionalButton(
+        text = when (duplicateGuardEval.verdict) {
+          com.example.domain.DuplicateCheckVerdict.BLOCKED_DUPLICATE_OR_CONFLICT ->
+            "Duplicate Blocked"
+          com.example.domain.DuplicateCheckVerdict.PARTIAL_OVERLAP_AUTO_SPLICED ->
+            "Save ${duplicateGuardEval.allowedDatesToLog.size} Non-Duplicate Day(s)"
+          com.example.domain.DuplicateCheckVerdict.CLEAR_TO_LOG ->
+            "Save LeaveEntry"
+        },
+        role = ActionButtonRole.CREATE_PRIMARY,
+        icon = Icons.Default.Add,
         enabled = duplicateGuardEval.canProceed,
         onClick = {
           val isoRegex = Regex("^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
@@ -1556,28 +1566,8 @@ fun AddLeaveRecordDialog(
             }
           }
         },
-        shape = IosSharpButtonShape,
-        colors = ButtonDefaults.buttonColors(
-          containerColor = saveActions.createPrimary,
-          contentColor = Color.White
-        ),
         modifier = Modifier.testTag("confirm_add_leave_button")
-      ) {
-        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(
-          text = when (duplicateGuardEval.verdict) {
-            com.example.domain.DuplicateCheckVerdict.BLOCKED_DUPLICATE_OR_CONFLICT ->
-              "Duplicate Blocked"
-            com.example.domain.DuplicateCheckVerdict.PARTIAL_OVERLAP_AUTO_SPLICED ->
-              "Save ${duplicateGuardEval.allowedDatesToLog.size} Non-Duplicate Day(s)"
-            com.example.domain.DuplicateCheckVerdict.CLEAR_TO_LOG ->
-              "Save LeaveEntry"
-          },
-          maxLines = 1,
-          softWrap = false
-        )
-      }
+      )
     },
     dismissButton = {
       TextButton(onClick = onDismiss) {
