@@ -11,7 +11,7 @@
         },
         "leaveType": {
           "type": "string",
-          "enum": ["CL", "COL", "IN_LIEU", "PL", "GH_WORKED", "ML", "RH", "EL", "ON_DUTY", "WEEK_OFF"],
+          "enum": ["CL", "COL", "IN_LIEU", "PL", "GH_WORKED", "ML", "RH", "EL", "ON_DUTY", "WEEK_OFF", "MATERNITY", "PATERNITY", "ADOPTION", "SCL", "UEL_PA"],
           "description": "Category of Tamil Nadu Government leave or duty."
         },
         "dateIso": {
@@ -63,7 +63,7 @@
         },
         "leaveType": {
           "type": "string",
-          "enum": ["CL", "COL", "IN_LIEU", "PL", "GH_WORKED", "ML", "RH", "EL", "ON_DUTY", "WEEK_OFF"],
+          "enum": ["CL", "COL", "IN_LIEU", "PL", "GH_WORKED", "ML", "RH", "EL", "ON_DUTY", "WEEK_OFF", "MATERNITY", "PATERNITY", "ADOPTION", "SCL", "UEL_PA"],
           "description": "Category of Tamil Nadu Government leave or duty."
         },
         "startDate": {

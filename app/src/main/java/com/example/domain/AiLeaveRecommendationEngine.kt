@@ -855,7 +855,7 @@ object AiLeaveRecommendationEngine {
         expiryUrgencyTag = urgency,
         isHalfDayBridge = verifiedSteps.any { it.isHalfDay },
         isElBridge = isElPlan,
-        ltcOdSynergyNote = if (isElPlan) "Eligible for 2024–27 LTC & 10d EL Encashment" else "",
+        ltcOdSynergyNote = if (isElPlan) "Eligible for 2024–27 LTC & 15d EL Surrender (G.O.35)" else "",
         verificationStatus = "GEMINI + TN RULES VERIFIED",
         usesVirtualCol = usesVirtualCol,
         pinnedDatesUsed = pinnedInCard

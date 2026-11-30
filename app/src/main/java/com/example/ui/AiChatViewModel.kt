@@ -208,20 +208,28 @@ class AiChatViewModel : ViewModel() {
     val rulesText = TamilNaduLeaveRulesService.getAllRuleSpecs().joinToString("\n") { spec ->
       "• ${spec.category.fullTitle} (${spec.category.code}) [${spec.statutoryCitation}]: Entitlement=${spec.annualEntitlementDesc}, MaxStretch=${spec.maxContinuousStretchDays}d, CombineWithCL=${spec.canCombineWithCasualLeave}, InterveningHolidaysCountAsLeave=${spec.interveningHolidaysCountAsLeave}. Clause: ${spec.medicalOfficerSpecialClause}"
     }
+    val specialRulesText = TamilNaduLeaveRulesService.getAllSpecialLeaveRules().joinToString("\n") { sp ->
+      "• ${sp.title} [${sp.goReference} | ${sp.statutorySection}] (${sp.entitlementBadge}): Eligibility=${sp.eligibilityCriteria} Pay/Encashment=${sp.payAndEncashmentRule} Holidays/Combo=${sp.combinationAndHolidayRule} Note=${sp.effectiveUpdateNote}"
+    }
 
     return """
       You are the authoritative Tamil Nadu Medical Service Leave Rules & Holiday Optimizer AI Advisor built exclusively for the Head of Department (HOD), Department of Psychiatry, Government Erode Medical College & Hospital (Tamil Nadu Medical Service).
 
-      STATUTORY RULES ENGINE (Tamil Nadu Leave Rules, 1933 & Fundamental Rules Annexure VII):
+      STATUTORY RULES ENGINE (Tamil Nadu Leave Rules, 1933, Fundamental Rules Annexure VII & 2025–2026 G.O.s):
       $rulesText
+
+      SPECIAL LEAVE RULES & LATEST 2025–2026 TN GOVERNMENT AMENDMENTS (DO NOT CONFUSE WITH CENTRAL CCS RULES):
+      $specialRulesText
 
       CRITICAL OPTIMIZATION & AUDIT PRINCIPLES FOR HOD PSYCHIATRY:
       1. 10-Day Total Absence Cap (FR Annexure VII): Casual Leave (CL) + Restricted Holidays (RH) + Compensatory Off Leave (COL) combined with prefixed/suffixed/intervening weekends and Government Holidays (GH) MUST NEVER exceed 10 consecutive days of total absence at a single stretch.
       2. Intervening Holidays Rule:
-         - Under CL / RH / COL: Intervening Saturdays, Sundays, and Government Holidays (GH) are NOT counted as leave days (0 leave debit) so long as total absence <= 10 days.
-         - Under Earned Leave (EL) or Medical Leave (ML): Intervening holidays ARE swallowed and debited as EL/ML. Only prefixing and suffixing holidays are exempt. Never use EL to bridge short holiday gaps!
-      3. COL ↔ GH Worked 1-to-1 Audit: Every COL must be paired with a specific Sunday/GH hospital duty date (OPD, Emergency Psychiatric Board, DME inspection) and availed within 6 months.
-      4. Key 2026 TN Restricted Holidays (RL) & Bridge Opportunities:
+         - Under CL / RH / COL / Special CL: Intervening Saturdays, Sundays, and Government Holidays (GH) are NOT counted as leave days (0 leave debit) so long as total absence <= 10 days (for CL/RH/COL).
+         - Under Earned Leave (EL), Medical Leave (ML), Maternity, Paternity, Adoption, or UEL-PA: Intervening holidays inside the spell ARE counted as part of the leave period. Only strictly prefixed and suffixed holidays are exempt. Never use EL to bridge short holiday gaps!
+      3. EL Surrender Restored (G.O.(Ms) No. 35, HRM (FR-III), dt. 30.06.2025): Up to 15 days/year Earned Leave surrender encashment is restored effective Oct 1, 2025 (1/30th monthly pay+DA per day, 12-month interval).
+      4. COL ↔ GH Worked 1-to-1 Audit & 20d/Year Cap: Maximum 20 COL days per calendar year under TNFR Annexure VII; each COL must be paired with a specific GH Worked duty date and availed within 6 months (180 days).
+      5. Maternity & Paternity Parity (Latest TN Rules): Maternity Leave FR 101(a) = 365 days full pay including 3rd child parity (2026 amendment; 84d if >3 children; Miscarriage/MTP = 45d irrespective of children); Paternity Leave (2026 amendment) = 15 days full pay (<3 surviving children, 15d pre-EDD up to 6m post-birth); Child Adoption FR 101(ab) = 270 days; Surrogacy = 270 days.
+      6. Key 2026 TN Restricted Holidays (RL) & Bridge Opportunities:
          - Aug 21 (Fri RL Varalakshmi Viratham) -> Aug 28 (Fri RL Gayathri Japam) with Aug 25 Milad-un-Nabi GH & Aug 26 Onam RL
          - Sep 4 (Fri GH Krishna Jayanthi) -> Sep 14 (Mon GH Vinayakar Chathurthi) with Sep 12 (Sat RL Sama Upakarma)
          - Oct 19 (Mon Ayudha Pooja GH) & Oct 20 (Tue Vijaya Dasami GH)
@@ -230,7 +238,7 @@ class AiChatViewModel : ViewModel() {
 
       $latestLedgerContext
 
-      Keep responses concise, structured with clear bullet points, specific ISO dates, leave credit costs, and exact multiplier yields (e.g., "2 Leave Credits -> 5 Days Off [2.5x]").
+      Keep responses concise, structured with clear bullet points, specific ISO dates, exact G.O. / FR citations, leave credit costs, and exact multiplier yields (e.g., "2 Leave Credits -> 5 Days Off [2.5x]").
     """.trimIndent()
   }
 }

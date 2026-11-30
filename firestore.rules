@@ -26,7 +26,7 @@ service cloud.firestore {
              data.userId == userId &&
              data.userId == request.auth.uid &&
              data.leaveType is string &&
-             data.leaveType in ['CL', 'COL', 'IN_LIEU', 'PL', 'GH_WORKED', 'ML', 'RH', 'EL', 'ON_DUTY', 'WEEK_OFF'] &&
+             data.leaveType in ['CL', 'COL', 'IN_LIEU', 'PL', 'GH_WORKED', 'ML', 'RH', 'EL', 'ON_DUTY', 'WEEK_OFF', 'MATERNITY', 'PATERNITY', 'ADOPTION', 'SCL', 'UEL_PA'] &&
              data.dateIso is string &&
              data.dateIso.size() == 10 &&
              data.dateIso.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
@@ -51,7 +51,7 @@ service cloud.firestore {
              data.userId == userId &&
              data.userId == request.auth.uid &&
              data.leaveType is string &&
-             data.leaveType in ['CL', 'COL', 'IN_LIEU', 'PL', 'GH_WORKED', 'ML', 'RH', 'EL', 'ON_DUTY', 'WEEK_OFF'] &&
+             data.leaveType in ['CL', 'COL', 'IN_LIEU', 'PL', 'GH_WORKED', 'ML', 'RH', 'EL', 'ON_DUTY', 'WEEK_OFF', 'MATERNITY', 'PATERNITY', 'ADOPTION', 'SCL', 'UEL_PA'] &&
              data.startDate is string &&
              data.startDate.size() == 10 &&
              data.startDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&

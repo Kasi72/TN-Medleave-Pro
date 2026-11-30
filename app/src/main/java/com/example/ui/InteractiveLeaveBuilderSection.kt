@@ -1262,5 +1262,10 @@ private fun categoryBuilderColor(cat: LeaveCategory): Color = when (cat) {
   LeaveCategory.RH -> BadgePlGold
   LeaveCategory.COL -> BadgeColCyan
   LeaveCategory.ML -> BadgeMlOrange
+  LeaveCategory.MATERNITY -> Color(0xFFBE185D)
+  LeaveCategory.PATERNITY -> Color(0xFF4338CA)
+  LeaveCategory.ADOPTION -> Color(0xFF7E22CE)
+  LeaveCategory.SCL -> Color(0xFF0F766E)
+  LeaveCategory.UEL_PA -> Color(0xFF92400E)
   else -> EmeraldOptimal
 }

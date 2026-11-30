@@ -76,15 +76,20 @@ import com.example.domain.LedgerEnrichmentStore
 import com.example.domain.RecordAttachmentMeta
 import com.example.domain.SmartRangeSplicerEngine
 import com.example.domain.SrReconciliationState
+import com.example.ui.theme.BadgeAdoptionPurple
 import com.example.ui.theme.BadgeClGreen
 import com.example.ui.theme.BadgeColCyan
 import com.example.ui.theme.BadgeElNeutral
 import com.example.ui.theme.BadgeGhLime
 import com.example.ui.theme.BadgeInLieuLavender
+import com.example.ui.theme.BadgeMaternityRose
 import com.example.ui.theme.BadgeMlOrange
 import com.example.ui.theme.BadgeOnDutyBlue
+import com.example.ui.theme.BadgePaternityIndigo
 import com.example.ui.theme.BadgePlGold
 import com.example.ui.theme.BadgeRhSlate
+import com.example.ui.theme.BadgeSclTeal
+import com.example.ui.theme.BadgeUelPaBronze
 import com.example.ui.theme.BadgeWeekOffTeal
 import com.example.ui.theme.EmeraldOptimal
 import com.example.ui.theme.IosSharpBadgeShape
@@ -109,6 +114,11 @@ fun LeaveCategory.accentColor(): Color = when (this) {
   LeaveCategory.EL -> BadgeElNeutral
   LeaveCategory.ON_DUTY -> BadgeOnDutyBlue
   LeaveCategory.WEEK_OFF -> BadgeWeekOffTeal
+  LeaveCategory.MATERNITY -> BadgeMaternityRose
+  LeaveCategory.PATERNITY -> BadgePaternityIndigo
+  LeaveCategory.ADOPTION -> BadgeAdoptionPurple
+  LeaveCategory.SCL -> BadgeSclTeal
+  LeaveCategory.UEL_PA -> BadgeUelPaBronze
 }
 
 @Composable
@@ -800,6 +810,11 @@ private fun LedgerCategoryInsetBadge(
     LeaveCategory.ON_DUTY -> "ON" to "DUTY"
     LeaveCategory.IN_LIEU -> "IN" to "LIEU"
     LeaveCategory.WEEK_OFF -> "WEEK" to "OFF"
+    LeaveCategory.MATERNITY -> "MAT" to "LEAVE"
+    LeaveCategory.PATERNITY -> "PAT" to "LEAVE"
+    LeaveCategory.ADOPTION -> "ADOPT" to "LEAVE"
+    LeaveCategory.SCL -> "SPECIAL" to "CL"
+    LeaveCategory.UEL_PA -> "UEL" to "PA"
     else -> null
   }
 
@@ -1229,8 +1244,18 @@ fun AddLeaveRecordDialog(
           )
         }
 
-        // Upgrade #5: Inline Order Ref & Certificate Scan Picker for On-Duty / GH Worked / ML
-        if (selectedCat in listOf(LeaveCategory.ON_DUTY, LeaveCategory.GH_WORKED, LeaveCategory.ML)) {
+        // Upgrade #5: Inline Order Ref & Certificate Scan Picker for On-Duty / GH Worked / ML / Special Leaves
+        if (selectedCat in listOf(
+            LeaveCategory.ON_DUTY,
+            LeaveCategory.GH_WORKED,
+            LeaveCategory.ML,
+            LeaveCategory.MATERNITY,
+            LeaveCategory.PATERNITY,
+            LeaveCategory.ADOPTION,
+            LeaveCategory.SCL,
+            LeaveCategory.UEL_PA
+          )
+        ) {
           Box(
             modifier = Modifier
               .fillMaxWidth()
@@ -1316,12 +1341,15 @@ fun AddLeaveRecordDialog(
         }
 
         // Live TamilNaduLeaveRulesService Validation Preview
-        val liveValidation = remember(selectedCat, startDate, endDate, pairedDateIso, isHalfDay) {
+        val liveValidation = remember(selectedCat, startDate, endDate, pairedDateIso, isHalfDay, existingRecords) {
+          val targetYr = startDate.take(4).toLongOrNull() ?: 2026L
+          val existingColsInYear = existingRecords.count { it.year == targetYr && it.category == LeaveCategory.COL }
           com.example.domain.TamilNaduLeaveRulesService.validateAndOptimizeLeaveSpell(
             category = selectedCat,
             startDateIso = startDate,
             endDateIso = endDate,
             pairedDutyDateIso = pairedDateIso,
+            colTakenInYear = existingColsInYear,
             isHalfDay = isHalfDay
           )
         }

@@ -1314,6 +1314,13 @@ fun LedgerTabScreen(
               )
             }
 
+            val specialOnlyWhenUsed = setOf(
+              LeaveCategory.MATERNITY,
+              LeaveCategory.PATERNITY,
+              LeaveCategory.ADOPTION,
+              LeaveCategory.SCL,
+              LeaveCategory.UEL_PA
+            )
             LeaveCategory.entries.forEach { cat ->
               val count = if (searchAllYears) {
                 state.allRecords.count { it.category == cat }
@@ -1321,6 +1328,7 @@ fun LedgerTabScreen(
                 state.allRecords.count { it.year == state.selectedYear && it.category == cat }
               }
               val isSelected = state.selectedCategory == cat
+              if (cat in specialOnlyWhenUsed && count == 0 && !isSelected) return@forEach
               val accent = cat.accentColor()
               Box(
                 modifier = Modifier
@@ -2148,7 +2156,7 @@ fun OptimizerTabScreen(
           )
         }
 
-        // Tamil Nadu Leave Rules 1933 & Fundamental Rules Statutory Engine Card (Tier-3 Collapsible Accordion)
+        // Tamil Nadu Leave Rules 1933, FR & 2025-2026 Amendments Statutory Engine Card
         item {
           val serviceAccount = remember(state.allRecords) {
             com.example.domain.TamilNaduLeaveRulesService.computeServiceLeaveAccount(state.allRecords)
@@ -2156,13 +2164,16 @@ fun OptimizerTabScreen(
           val ruleSpecs = remember {
             com.example.domain.TamilNaduLeaveRulesService.getAllRuleSpecs()
           }
+          val specialLeaveSpecs = remember {
+            com.example.domain.TamilNaduLeaveRulesService.getAllSpecialLeaveRules()
+          }
 
           ExecutiveCollapsibleAccordionCard(
             icon = Icons.Default.Verified,
             accent = SkyPrimary,
-            title = "TN Leave Rules 1933 & FR Statutory Engine",
-            subtitle = "EL (+15d/half-yr), UEL-MC (540d cap), CL, COL & RH statutory citations",
-            badgeText = "FR 1933",
+            title = "TN Leave Rules 1933 & 2026 Amendments",
+            subtitle = "EL Surrender 15d (G.O.35), Maternity 365d, Paternity 15d, COL 20d/yr, SCL & UEL-PA",
+            badgeText = "2026 FR",
             initiallyExpanded = false
           ) {
             Row(
@@ -2193,32 +2204,32 @@ fun OptimizerTabScreen(
                   verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                   Text(
-                    text = "Earned Leave (EL Rule 8)",
+                    text = "EL Rule 8 + G.O. 35",
                     style = MaterialTheme.typography.labelLarge,
                     lineHeight = 15.sp,
                     color = elLabelColor,
                     maxLines = 1,
                     softWrap = false,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis
                   )
                   Text(
-                    text = "+15d / Half-Yr (Max 240d)",
+                    text = "+15d/Half-Yr • 15d Cash",
                     style = MaterialTheme.typography.titleMedium,
                     lineHeight = 19.sp,
                     fontWeight = FontWeight.Bold,
                     color = neu.textPrimary,
                     maxLines = 1,
                     softWrap = false,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis
                   )
                   Text(
-                    text = "${serviceAccount.elTotalTaken2023To2026}d availed • Intervening GH debited",
+                    text = "${serviceAccount.elTotalTaken2023To2026}d used • Surrender Oct '25+",
                     fontSize = 11.sp,
                     lineHeight = 14.sp,
                     color = neu.textSecondary,
                     maxLines = 1,
                     softWrap = false,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis
                   )
                 }
               }
@@ -2250,7 +2261,7 @@ fun OptimizerTabScreen(
                     color = BadgeMlOrange,
                     maxLines = 1,
                     softWrap = false,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis
                   )
                   Text(
                     text = "${serviceAccount.mlRemainingCareerQuota} / 540d Left",
@@ -2260,22 +2271,82 @@ fun OptimizerTabScreen(
                     color = neu.textPrimary,
                     maxLines = 1,
                     softWrap = false,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis
                   )
                   Text(
-                    text = "${serviceAccount.mlTotalTaken2023To2026}d availed • >60d Med Board",
+                    text = "${serviceAccount.mlTotalTaken2023To2026}d used • FR 71 Fitness",
                     fontSize = 11.sp,
                     lineHeight = 14.sp,
                     color = neu.textSecondary,
                     maxLines = 1,
                     softWrap = false,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis
                   )
                 }
               }
             }
 
+            Spacer(modifier = Modifier.height(8.dp))
+
+            // 2026 Statutory Summary Trio: Maternity (365d), Paternity (15d), COL Annual Cap (20d/yr)
+            Row(
+              modifier = Modifier
+                .fillMaxWidth()
+                .height(androidx.compose.foundation.layout.IntrinsicSize.Min),
+              horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+              listOf(
+                Triple("Maternity", "${serviceAccount.maternityMaxDays}d (1–3rd)", LeaveCategory.MATERNITY.accentColor()),
+                Triple("Paternity", "${serviceAccount.paternityMaxDays}d (<3 Ch)", LeaveCategory.PATERNITY.accentColor()),
+                Triple("COL Annual", "${serviceAccount.colAnnualMaxDays}d/Yr Cap", LeaveCategory.COL.accentColor())
+              ).forEach { (label, valText, pillAccent) ->
+                Box(
+                  modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .neumorphicInset(
+                      shape = IosSharpBadgeShape,
+                      depth = 2.dp,
+                      blurRadius = 4.dp,
+                      accentTint = pillAccent,
+                      accentTintAlpha = 0.08f,
+                      borderColor = pillAccent.copy(alpha = 0.28f),
+                      neu = neu
+                    )
+                    .padding(horizontal = 8.dp, vertical = 8.dp)
+                ) {
+                  Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                      text = label,
+                      fontSize = 10.sp,
+                      fontWeight = FontWeight.Bold,
+                      color = pillAccent,
+                      maxLines = 1,
+                      softWrap = false,
+                      overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                      text = valText,
+                      fontSize = 12.sp,
+                      fontWeight = FontWeight.ExtraBold,
+                      color = neu.textPrimary,
+                      maxLines = 1,
+                      softWrap = false,
+                      overflow = TextOverflow.Ellipsis
+                    )
+                  }
+                }
+              }
+            }
+
             Spacer(modifier = Modifier.height(10.dp))
+
+            Text(
+              text = "CORE LEAVE & ATTENDANCE ACCOUNTS",
+              style = MaterialTheme.typography.labelMedium,
+              fontWeight = FontWeight.ExtraBold,
+              color = neu.primaryAccent
+            )
 
             ruleSpecs.filter {
               it.category in listOf(
@@ -2283,20 +2354,22 @@ fun OptimizerTabScreen(
                 LeaveCategory.ML,
                 LeaveCategory.CL,
                 LeaveCategory.COL,
-                LeaveCategory.RH
+                LeaveCategory.RH,
+                LeaveCategory.UEL_PA
               )
             }.forEach { spec ->
               Column(
                 modifier = Modifier
                   .fillMaxWidth()
-                  .padding(vertical = 5.dp)
+                  .padding(vertical = 4.dp)
                   .neumorphicInset(
                     shape = IosSharpButtonShape,
                     depth = 2.dp,
                     blurRadius = 4.dp,
                     neu = neu
                   )
-                  .padding(10.dp)
+                  .padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
               ) {
                 Row(
                   modifier = Modifier.fillMaxWidth(),
@@ -2315,7 +2388,7 @@ fun OptimizerTabScreen(
                       .padding(end = 8.dp)
                   )
                   Text(
-                    text = "Max Stretch: ${spec.maxContinuousStretchDays}d",
+                    text = "Max Spell: ${spec.maxContinuousStretchDays}d",
                     style = MaterialTheme.typography.labelMedium,
                     fontSize = 11.sp,
                     color = neu.textPrimary,
@@ -2333,6 +2406,93 @@ fun OptimizerTabScreen(
                   text = spec.medicalOfficerSpecialClause,
                   style = MaterialTheme.typography.bodyMedium,
                   fontSize = 11.sp,
+                  color = neu.textSecondary
+                )
+              }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Text(
+              text = "SPECIAL LEAVES & LATEST 2025–2026 TN G.O. AMENDMENTS",
+              style = MaterialTheme.typography.labelMedium,
+              fontWeight = FontWeight.ExtraBold,
+              color = neu.primaryAccent
+            )
+
+            specialLeaveSpecs.forEach { sp ->
+              val spAccent = sp.linkedCategory?.accentColor() ?: neu.primaryAccent
+              Column(
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .padding(vertical = 4.dp)
+                  .neumorphicInset(
+                    shape = IosSharpButtonShape,
+                    depth = 2.dp,
+                    blurRadius = 4.dp,
+                    accentTint = spAccent,
+                    accentTintAlpha = 0.05f,
+                    borderColor = spAccent.copy(alpha = 0.24f),
+                    neu = neu
+                  )
+                  .padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+              ) {
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.SpaceBetween,
+                  verticalAlignment = Alignment.CenterVertically
+                ) {
+                  Text(
+                    text = sp.title,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = spAccent,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                      .weight(1f)
+                      .padding(end = 8.dp)
+                  )
+                  Box(
+                    modifier = Modifier
+                      .neumorphicExtruded(
+                        shape = IosSharpMicroShape,
+                        elevation = 1.5.dp,
+                        blurRadius = 3.dp,
+                        accentTint = spAccent,
+                        accentTintAlpha = 0.14f,
+                        borderAlpha = 0.35f,
+                        neu = neu
+                      )
+                      .padding(horizontal = 7.dp, vertical = 3.dp)
+                  ) {
+                    Text(
+                      text = sp.entitlementBadge,
+                      fontSize = 10.sp,
+                      fontWeight = FontWeight.ExtraBold,
+                      color = spAccent,
+                      maxLines = 1,
+                      softWrap = false
+                    )
+                  }
+                }
+                Text(
+                  text = "${sp.statutorySection} • ${sp.goReference}",
+                  fontSize = 10.sp,
+                  color = neu.primaryAccent,
+                  fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                  text = sp.eligibilityCriteria,
+                  style = MaterialTheme.typography.bodyMedium,
+                  fontSize = 11.sp,
+                  color = neu.textPrimary
+                )
+                Text(
+                  text = "${sp.payAndEncashmentRule} ${sp.combinationAndHolidayRule}",
+                  style = MaterialTheme.typography.bodyMedium,
+                  fontSize = 10.5.sp,
                   color = neu.textSecondary
                 )
               }

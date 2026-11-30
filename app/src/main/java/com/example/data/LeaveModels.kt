@@ -23,8 +23,8 @@ enum class LeaveCategory(
     code = "COL",
     shortLabel = "COL",
     fullTitle = "Compensatory Off Leave",
-    tnRuleSummary = "Taken against Government Holiday Worked (GH Worked) / In-Lieu Turn Duty. Must be availed within 6 months.",
-    annualLimit = null
+    tnRuleSummary = "Taken against GH Worked / In-Lieu Turn Duty. Max 20 days/year credit cap; must be availed within 6 months (180 days).",
+    annualLimit = 20
   ),
   IN_LIEU(
     code = "IN_LIEU",
@@ -44,14 +44,14 @@ enum class LeaveCategory(
     code = "GH_WORKED",
     shortLabel = "GH Worked",
     fullTitle = "Govt. Holiday Worked",
-    tnRuleSummary = "Hospital/HOD duty performed on a declared TN Govt Holiday; earns 1 COL credit.",
-    annualLimit = null
+    tnRuleSummary = "Hospital/HOD duty performed on a declared TN Govt Holiday; earns 1 COL credit (max 20/year).",
+    annualLimit = 20
   ),
   ML(
     code = "ML",
     shortLabel = "ML",
-    fullTitle = "Medical Leave (UEL)",
-    tnRuleSummary = "Unearned Leave on Medical Certificate (up to 540 days in entire service for permanent officers).",
+    fullTitle = "Medical Leave (UEL-MC)",
+    tnRuleSummary = "Unearned Leave on Medical Certificate (up to 540 days lifetime for permanent officers; FR 71 fitness required).",
     annualLimit = null
   ),
   RH(
@@ -65,7 +65,7 @@ enum class LeaveCategory(
     code = "EL",
     shortLabel = "EL",
     fullTitle = "Earned Leave",
-    tnRuleSummary = "Credited at 15 days per half-year (Jan 1 & Jul 1). Max accumulation 240 days.",
+    tnRuleSummary = "15d/half-year (Jan 1 & Jul 1; max 240d). 15d annual EL Surrender Encashment restored w.e.f. 01.10.2025 (G.O.Ms.No.35).",
     annualLimit = 30
   ),
   ON_DUTY(
@@ -81,6 +81,41 @@ enum class LeaveCategory(
     fullTitle = "Weekly Off",
     tnRuleSummary = "Scheduled weekly off following continuous hospital call duty.",
     annualLimit = null
+  ),
+  MATERNITY(
+    code = "MATERNITY",
+    shortLabel = "Maternity",
+    fullTitle = "Maternity Leave (FR 101(a))",
+    tnRuleSummary = "365 days full pay (G.O.Ms.No.84 + 2026 3rd-child parity); 84d if >3 surviving children. Miscarriage/MTP: 45d.",
+    annualLimit = 365
+  ),
+  PATERNITY(
+    code = "PATERNITY",
+    shortLabel = "Paternity",
+    fullTitle = "Paternity Leave (TNFR 2026)",
+    tnRuleSummary = "15 days full pay for married male staff (<3 surviving children), 15d pre-EDD up to 6 months post-birth.",
+    annualLimit = 15
+  ),
+  ADOPTION(
+    code = "ADOPTION",
+    shortLabel = "Adoption",
+    fullTitle = "Child Adoption / Surrogacy Leave",
+    tnRuleSummary = "270 days full pay under FR 101(ab) (adopting child <1 yr, <2 surviving children) & 270d Surrogacy parity.",
+    annualLimit = 270
+  ),
+  SCL(
+    code = "SCL",
+    shortLabel = "Special CL",
+    fullTitle = "Special Casual Leave (FR 85)",
+    tnRuleSummary = "Separate from 12d CL: Sterilization (8d M / 20d F), Blood Donation (1d), or Household Quarantine.",
+    annualLimit = null
+  ),
+  UEL_PA(
+    code = "UEL_PA",
+    shortLabel = "UEL-PA",
+    fullTitle = "Unearned Leave (Private Affairs)",
+    tnRuleSummary = "Up to 90 days/spell (180d career; <=180d with EL). 50% unused PA encashable at retirement up to 90d.",
+    annualLimit = 90
   );
 
   companion object {
