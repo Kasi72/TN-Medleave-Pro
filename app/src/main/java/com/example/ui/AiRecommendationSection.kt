@@ -44,6 +44,7 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.Button
@@ -1397,7 +1398,18 @@ private fun AiRecommendationItemCard(
         }
       }
 
-      // Intelligence Badges Row (Portfolio toggle + Expiry Urgency + Rule-8 EL + 0.5 CL + OPD + Hold)
+      // Intelligence Badges Row (Portfolio toggle + Share Table + Expiry Urgency + Rule-8 EL + 0.5 CL + OPD + Hold)
+      var showRecTableDialog by remember { mutableStateOf(false) }
+      val recShareTable = remember(rec) {
+        com.example.domain.OptimizerTableShareEngine.fromAiRecommendation(rec)
+      }
+      if (showRecTableDialog) {
+        OptimizerCardTableShareDialog(
+          table = recShareTable,
+          onDismiss = { showRecTableDialog = false }
+        )
+      }
+
       FlowRow(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -1445,6 +1457,42 @@ private fun AiRecommendationItemCard(
               fontSize = 10.sp,
               fontWeight = FontWeight.ExtraBold,
               color = if (isSelectedForPortfolio) Color.White else neu.primaryAccent,
+              maxLines = 1,
+              softWrap = false
+            )
+          }
+        }
+
+        // Always-Visible Share Table (WhatsApp / PDF) Chip
+        val shareAccent = LocalFunctionalActionColors.current.shareHandover
+        Box(
+          modifier = Modifier
+            .neumorphicExtruded(
+              shape = IosSharpBadgeShape,
+              elevation = 1.8.dp,
+              blurRadius = 3.5.dp,
+              surfaceColor = shareAccent,
+              neu = neu
+            )
+            .clickable { showRecTableDialog = true }
+            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .testTag("ai_rec_header_share_table_chip_$rank")
+        ) {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+          ) {
+            Icon(
+              imageVector = Icons.Default.Share,
+              contentDescription = "Share as WhatsApp or PDF Table",
+              tint = Color.White,
+              modifier = Modifier.size(12.dp)
+            )
+            Text(
+              text = "Share Table",
+              fontSize = 10.sp,
+              fontWeight = FontWeight.ExtraBold,
+              color = Color.White,
               maxLines = 1,
               softWrap = false
             )
@@ -1806,6 +1854,12 @@ private fun AiRecommendationItemCard(
               }
             }
           }
+
+          OptimizerQuickTableShareBar(
+            table = recShareTable,
+            tagPrefix = "ai_rec_card_$rank",
+            onOpenTablePreview = { showRecTableDialog = true }
+          )
         }
       }
 

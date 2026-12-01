@@ -86,6 +86,9 @@ import com.example.domain.LeaveOptimizerEngine
 import com.example.domain.OfficialDocumentMode
 import com.example.domain.OfficialDocumentRequest
 import com.example.domain.OfficialLeaveDocumentEngine
+import com.example.domain.OptimizerShareableCardTable
+import com.example.domain.OptimizerTableRow
+import com.example.domain.OptimizerTableShareEngine
 import com.example.domain.TodayCommandDeckEngine
 import com.example.domain.WeekendPolicy
 import com.example.ui.theme.BadgeClGreen
@@ -553,6 +556,17 @@ fun CrossYearPongalBridgeStudioSection(
 
   var selectedScenarioIndex by remember { mutableStateOf(0) }
   val activeScenario = scenarios.getOrElse(selectedScenarioIndex) { scenarios.first() }
+  var showTableShareDialog by remember { mutableStateOf(false) }
+  val activeShareTable = remember(activeScenario) {
+    OptimizerTableShareEngine.fromCrossYearScenario(activeScenario)
+  }
+
+  if (showTableShareDialog) {
+    OptimizerCardTableShareDialog(
+      table = activeShareTable,
+      onDismiss = { showTableShareDialog = false }
+    )
+  }
 
   Box(
     modifier = modifier
@@ -801,25 +815,65 @@ fun CrossYearPongalBridgeStudioSection(
 
             Spacer(modifier = Modifier.width(8.dp))
 
-            Box(
-              modifier = Modifier.neumorphicExtruded(
-                shape = IosSharpBadgeShape,
-                elevation = 2.dp,
-                blurRadius = 4.dp,
-                surfaceColor = EmeraldOptimal,
-                neu = neu
-              )
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-              Text(
-                text = "${activeScenario.totalDaysOff} DAYS OFF",
-                fontFamily = JetBrainsMonoFontFamily,
-                fontSize = 10.5.sp,
-                fontWeight = FontWeight.ExtraBold,
-                color = Color.White,
-                maxLines = 1,
-                softWrap = false,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-              )
+              Box(
+                modifier = Modifier
+                  .neumorphicExtruded(
+                    shape = IosSharpBadgeShape,
+                    elevation = 2.dp,
+                    blurRadius = 4.dp,
+                    surfaceColor = actions.shareHandover,
+                    neu = neu
+                  )
+                  .clickable { showTableShareDialog = true }
+                  .padding(horizontal = 8.dp, vertical = 6.dp)
+                  .testTag("cross_year_header_share_table_btn")
+              ) {
+                Row(
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                  Icon(
+                    imageVector = Icons.Default.Share,
+                    contentDescription = "Share Card as Table",
+                    tint = Color.White,
+                    modifier = Modifier.size(13.dp)
+                  )
+                  Text(
+                    text = "SHARE",
+                    fontFamily = JetBrainsMonoFontFamily,
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = Color.White,
+                    maxLines = 1,
+                    softWrap = false
+                  )
+                }
+              }
+
+              Box(
+                modifier = Modifier.neumorphicExtruded(
+                  shape = IosSharpBadgeShape,
+                  elevation = 2.dp,
+                  blurRadius = 4.dp,
+                  surfaceColor = EmeraldOptimal,
+                  neu = neu
+                )
+              ) {
+                Text(
+                  text = "${activeScenario.totalDaysOff} DAYS OFF",
+                  fontFamily = JetBrainsMonoFontFamily,
+                  fontSize = 10.5.sp,
+                  fontWeight = FontWeight.ExtraBold,
+                  color = Color.White,
+                  maxLines = 1,
+                  softWrap = false,
+                  modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                )
+              }
             }
           }
 
@@ -930,6 +984,13 @@ fun CrossYearPongalBridgeStudioSection(
               )
             }
           }
+
+          // Share Card as Formatted Table Row (WhatsApp Table | PDF Table | Preview Table)
+          OptimizerQuickTableShareBar(
+            table = activeShareTable,
+            tagPrefix = "cross_year_card",
+            onOpenTablePreview = { showTableShareDialog = true }
+          )
         }
       }
     }
@@ -1656,3 +1717,657 @@ fun OfficialLeaveDocumentStudioDialog(
     }
   }
 }
+
+/**
+ * Reusable 3D Neumorphic Share Bar embedded inside Optimizer cards:
+ * provides 1-tap "WhatsApp Table", "PDF Table", and "Table Preview" actions.
+ */
+@Composable
+fun OptimizerQuickTableShareBar(
+  table: OptimizerShareableCardTable,
+  tagPrefix: String,
+  onOpenTablePreview: () -> Unit,
+  onShowFeedback: (String) -> Unit = {},
+  modifier: Modifier = Modifier
+) {
+  val context = LocalContext.current
+  val neu = LocalNeumorphicColors.current
+  val actions = LocalFunctionalActionColors.current
+
+  Row(
+    modifier = modifier
+      .fillMaxWidth()
+      .height(IntrinsicSize.Min),
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+    verticalAlignment = Alignment.CenterVertically
+  ) {
+    // 1. 1-Tap Share Formatted Table to WhatsApp
+    Box(
+      modifier = Modifier
+        .weight(1.1f)
+        .fillMaxHeight()
+        .neumorphicExtruded(
+          shape = IosSharpButtonShape,
+          elevation = 2.5.dp,
+          blurRadius = 5.dp,
+          accentTint = actions.shareHandover,
+          accentTintAlpha = 0.12f,
+          borderAlpha = 0.38f,
+          neu = neu
+        )
+        .clickable {
+          val waTable = OptimizerTableShareEngine.formatWhatsAppVisualTable(table)
+          CalendarAndHandoverBridge.shareClinicalHandover(
+            context = context,
+            message = waTable,
+            preferWhatsApp = true
+          ).onFailure {
+            onShowFeedback("Could not open share chooser.")
+          }
+        }
+        .padding(horizontal = 10.dp, vertical = 9.dp)
+        .testTag("${tagPrefix}_share_whatsapp_table_btn"),
+      contentAlignment = Alignment.Center
+    ) {
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+      ) {
+        Icon(
+          imageVector = Icons.Default.Share,
+          contentDescription = "Share Table to WhatsApp",
+          tint = actions.shareHandover,
+          modifier = Modifier.size(15.dp)
+        )
+        Text(
+          text = "WhatsApp Table",
+          fontSize = 11.sp,
+          fontWeight = FontWeight.ExtraBold,
+          color = actions.shareHandover,
+          maxLines = 1,
+          softWrap = false,
+          overflow = TextOverflow.Ellipsis
+        )
+      }
+    }
+
+    // 2. 1-Tap Export & Share as A4 Table PDF
+    Box(
+      modifier = Modifier
+        .weight(1.05f)
+        .fillMaxHeight()
+        .neumorphicExtruded(
+          shape = IosSharpButtonShape,
+          elevation = 2.5.dp,
+          blurRadius = 5.dp,
+          accentTint = actions.exportDocs,
+          accentTintAlpha = 0.12f,
+          borderAlpha = 0.38f,
+          neu = neu
+        )
+        .clickable {
+          OptimizerTableShareEngine.exportAndShareTablePdf(
+            context = context,
+            table = table
+          ).onSuccess {
+            onShowFeedback("Generated A4 Schedule Table PDF!")
+          }.onFailure { err ->
+            onShowFeedback("PDF export failed: ${err.localizedMessage}")
+          }
+        }
+        .padding(horizontal = 10.dp, vertical = 9.dp)
+        .testTag("${tagPrefix}_share_pdf_table_btn"),
+      contentAlignment = Alignment.Center
+    ) {
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+      ) {
+        Icon(
+          imageVector = Icons.Default.PictureAsPdf,
+          contentDescription = "Share as A4 PDF Table",
+          tint = actions.exportDocs,
+          modifier = Modifier.size(15.dp)
+        )
+        Text(
+          text = "Share PDF Table",
+          fontSize = 11.sp,
+          fontWeight = FontWeight.ExtraBold,
+          color = actions.exportDocs,
+          maxLines = 1,
+          softWrap = false,
+          overflow = TextOverflow.Ellipsis
+        )
+      }
+    }
+
+    // 3. Visual Table Preview Modal Trigger
+    Box(
+      modifier = Modifier
+        .fillMaxHeight()
+        .neumorphicInset(
+          shape = IosSharpButtonShape,
+          depth = 2.dp,
+          blurRadius = 4.dp,
+          accentTint = neu.primaryAccent,
+          accentTintAlpha = 0.10f,
+          borderColor = neu.primaryAccent.copy(alpha = 0.35f),
+          neu = neu
+        )
+        .clickable(onClick = onOpenTablePreview)
+        .padding(horizontal = 10.dp, vertical = 9.dp)
+        .testTag("${tagPrefix}_open_table_preview_btn"),
+      contentAlignment = Alignment.Center
+    ) {
+      Text(
+        text = "Table",
+        fontFamily = JetBrainsMonoFontFamily,
+        fontSize = 10.5.sp,
+        fontWeight = FontWeight.ExtraBold,
+        color = neu.primaryAccent,
+        maxLines = 1,
+        softWrap = false
+      )
+    }
+  }
+}
+
+/**
+ * 3D Neumorphic Modal showing the Optimizer Card as a neatly formatted visual table
+ * (with both a Graphical Columnar Grid and the exact WhatsApp Monospace Table preview),
+ * plus 1-Tap "Share to WhatsApp", "Share as PDF Table", and "Copy Table" buttons.
+ */
+@Composable
+fun OptimizerCardTableShareDialog(
+  table: OptimizerShareableCardTable,
+  onDismiss: () -> Unit,
+  onShowFeedback: (String) -> Unit = {}
+) {
+  val context = LocalContext.current
+  val neu = LocalNeumorphicColors.current
+  val actions = LocalFunctionalActionColors.current
+  var showMonospacePreview by remember { mutableStateOf(false) }
+
+  val whatsAppTableText = remember(table) {
+    OptimizerTableShareEngine.formatWhatsAppVisualTable(table)
+  }
+
+  Dialog(
+    onDismissRequest = onDismiss,
+    properties = DialogProperties(usePlatformDefaultWidth = false)
+  ) {
+    Box(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(horizontal = 12.dp, vertical = 18.dp)
+        .neumorphicExtruded(
+          shape = IosSharpCardShape,
+          elevation = 8.dp,
+          blurRadius = 16.dp,
+          accentTint = EmeraldOptimal,
+          accentTintAlpha = 0.05f,
+          borderAlpha = 0.38f,
+          neu = neu
+        )
+        .padding(16.dp)
+        .testTag("optimizer_card_table_share_dialog")
+    ) {
+      Column(
+        modifier = Modifier
+          .fillMaxWidth()
+          .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+      ) {
+        // 1. Header
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.weight(1f)
+          ) {
+            Box(
+              modifier = Modifier
+                .size(36.dp)
+                .neumorphicInset(
+                  shape = IosSharpButtonShape,
+                  depth = 2.2.dp,
+                  blurRadius = 4.5.dp,
+                  accentTint = actions.shareHandover,
+                  accentTintAlpha = 0.14f,
+                  neu = neu
+                ),
+              contentAlignment = Alignment.Center
+            ) {
+              Icon(
+                imageVector = Icons.Default.Share,
+                contentDescription = null,
+                tint = actions.shareHandover,
+                modifier = Modifier.size(18.dp)
+              )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+              Text(
+                text = "SHARE OPTIMIZER SCHEDULE TABLE (WHATSAPP / PDF)",
+                fontFamily = JetBrainsMonoFontFamily,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = EmeraldOptimal,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+              )
+              Text(
+                text = table.cardTitle,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.ExtraBold,
+                color = neu.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+              )
+            }
+          }
+          IconButton(onClick = onDismiss) {
+            Icon(
+              imageVector = Icons.Default.Close,
+              contentDescription = "Close Table Share Dialog",
+              tint = neu.textSecondary
+            )
+          }
+        }
+
+        // 2. 4-Column Summary KPI Table Strip
+        Row(
+          modifier = Modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min),
+          horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+          TableKpiCell(
+            label = "Total Off",
+            value = table.totalDaysOffText,
+            accent = EmeraldOptimal,
+            modifier = Modifier.weight(1f).fillMaxHeight()
+          )
+          TableKpiCell(
+            label = "Free GH/Wknd",
+            value = table.freeDaysText,
+            accent = BadgePlGold,
+            modifier = Modifier.weight(1f).fillMaxHeight()
+          )
+          TableKpiCell(
+            label = "Credits Used",
+            value = table.creditsUsedText,
+            accent = BadgeColCyan,
+            modifier = Modifier.weight(1f).fillMaxHeight()
+          )
+          TableKpiCell(
+            label = "Efficiency",
+            value = table.efficiencyRoiText,
+            accent = BadgeClGreen,
+            modifier = Modifier.weight(1f).fillMaxHeight()
+          )
+        }
+
+        // 3. View Mode Toggle: Visual Grid Table vs. WhatsApp Monospace Table
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          Text(
+            text = "Window: ${table.windowRangeText}",
+            fontFamily = JetBrainsMonoFontFamily,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold,
+            color = neu.primaryAccent
+          )
+          Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(false to "Visual Table", true to "WhatsApp Text").forEach { (isMono, label) ->
+              val active = showMonospacePreview == isMono
+              Box(
+                modifier = Modifier
+                  .then(
+                    if (active) {
+                      Modifier.neumorphicInset(
+                        shape = IosSharpBadgeShape,
+                        depth = 1.6.dp,
+                        blurRadius = 3.dp,
+                        accentTint = neu.primaryAccent,
+                        accentTintAlpha = 0.14f,
+                        borderColor = neu.primaryAccent.copy(alpha = 0.42f),
+                        neu = neu
+                      )
+                    } else {
+                      Modifier.neumorphicExtruded(
+                        shape = IosSharpBadgeShape,
+                        elevation = 1.5.dp,
+                        blurRadius = 3.dp,
+                        neu = neu
+                      )
+                    }
+                  )
+                  .clickable { showMonospacePreview = isMono }
+                  .padding(horizontal = 8.dp, vertical = 4.dp)
+              ) {
+                Text(
+                  text = label,
+                  fontSize = 9.5.sp,
+                  fontWeight = FontWeight.Bold,
+                  color = if (active) neu.primaryAccent else neu.textSecondary
+                )
+              }
+            }
+          }
+        }
+
+        // 4. Structured Table Well
+        if (!showMonospacePreview) {
+          Box(
+            modifier = Modifier
+              .fillMaxWidth()
+              .neumorphicInset(
+                shape = IosSharpWellShape,
+                depth = 2.5.dp,
+                blurRadius = 5.dp,
+                neu = neu
+              )
+              .padding(10.dp)
+          ) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+              // Table Header Row
+              Row(
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .clip(IosSharpMicroShape)
+                  .background(neu.primaryAccent.copy(alpha = 0.14f))
+                  .padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+              ) {
+                Text(
+                  text = "#",
+                  fontFamily = JetBrainsMonoFontFamily,
+                  fontSize = 9.5.sp,
+                  fontWeight = FontWeight.ExtraBold,
+                  color = neu.primaryAccent,
+                  modifier = Modifier.width(22.dp)
+                )
+                Text(
+                  text = "DATE (DAY)",
+                  fontFamily = JetBrainsMonoFontFamily,
+                  fontSize = 9.5.sp,
+                  fontWeight = FontWeight.ExtraBold,
+                  color = neu.primaryAccent,
+                  modifier = Modifier.width(92.dp)
+                )
+                Text(
+                  text = "TAG / DEBIT",
+                  fontFamily = JetBrainsMonoFontFamily,
+                  fontSize = 9.5.sp,
+                  fontWeight = FontWeight.ExtraBold,
+                  color = neu.primaryAccent,
+                  modifier = Modifier.width(86.dp)
+                )
+                Text(
+                  text = "PARTICULARS",
+                  fontFamily = JetBrainsMonoFontFamily,
+                  fontSize = 9.5.sp,
+                  fontWeight = FontWeight.ExtraBold,
+                  color = neu.primaryAccent,
+                  modifier = Modifier.weight(1f)
+                )
+              }
+
+              // Table Data Rows
+              table.rows.forEach { row ->
+                val rowAccent = when {
+                  row.statusTag.contains("GH") -> BadgePlGold
+                  row.statusTag.contains("WEEKEND") -> EmeraldOptimal
+                  row.statusTag.contains("COL") -> BadgeColCyan
+                  row.statusTag.contains("RH") -> Color(0xFF0D9488)
+                  else -> BadgeClGreen
+                }
+                Row(
+                  modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(IosSharpMicroShape)
+                    .background(rowAccent.copy(alpha = 0.06f))
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                  verticalAlignment = Alignment.CenterVertically
+                ) {
+                  Text(
+                    text = String.format(Locale.US, "%02d", row.index),
+                    fontFamily = JetBrainsMonoFontFamily,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = neu.textSecondary,
+                    modifier = Modifier.width(22.dp)
+                  )
+                  Text(
+                    text = "${row.dateShort} (${row.dayShort})",
+                    fontFamily = JetBrainsMonoFontFamily,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = neu.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.width(92.dp)
+                  )
+                  Box(
+                    modifier = Modifier
+                      .width(86.dp)
+                      .padding(end = 6.dp)
+                      .clip(IosSharpMicroShape)
+                      .background(rowAccent.copy(alpha = 0.16f))
+                      .padding(horizontal = 5.dp, vertical = 2.dp)
+                  ) {
+                    Text(
+                      text = "${row.statusTag} • ${row.creditCost}",
+                      fontFamily = JetBrainsMonoFontFamily,
+                      fontSize = 8.5.sp,
+                      fontWeight = FontWeight.ExtraBold,
+                      color = rowAccent,
+                      maxLines = 1,
+                      overflow = TextOverflow.Ellipsis
+                    )
+                  }
+                  Text(
+                    text = row.particulars,
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = neu.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                  )
+                }
+              }
+            }
+          }
+        } else {
+          Box(
+            modifier = Modifier
+              .fillMaxWidth()
+              .heightIn(min = 160.dp, max = 280.dp)
+              .neumorphicInset(
+                shape = IosSharpWellShape,
+                depth = 2.5.dp,
+                blurRadius = 5.dp,
+                neu = neu
+              )
+              .horizontalScroll(rememberScrollState())
+              .padding(12.dp)
+          ) {
+            Text(
+              text = whatsAppTableText,
+              fontFamily = JetBrainsMonoFontFamily,
+              fontSize = 10.sp,
+              lineHeight = 14.5.sp,
+              color = neu.textPrimary
+            )
+          }
+        }
+
+        // 5. Dual 1-Tap Action Row: Share Table to WhatsApp + Export & Share as PDF Table + Copy
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          Button(
+            onClick = {
+              CalendarAndHandoverBridge.shareClinicalHandover(
+                context = context,
+                message = whatsAppTableText,
+                preferWhatsApp = true
+              ).onFailure {
+                onShowFeedback("Could not open share sheet.")
+              }
+            },
+            shape = IosSharpButtonShape,
+            colors = ButtonDefaults.buttonColors(
+              containerColor = actions.shareHandover,
+              contentColor = Color.White
+            ),
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 11.dp),
+            modifier = Modifier
+              .weight(1.1f)
+              .testTag("dialog_share_table_whatsapp_btn")
+          ) {
+            Icon(
+              imageVector = Icons.Default.Share,
+              contentDescription = null,
+              modifier = Modifier.size(16.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+              text = "Share to WhatsApp",
+              fontSize = 11.sp,
+              fontWeight = FontWeight.ExtraBold,
+              maxLines = 1,
+              softWrap = false
+            )
+          }
+
+          Button(
+            onClick = {
+              OptimizerTableShareEngine.exportAndShareTablePdf(
+                context = context,
+                table = table
+              ).onSuccess {
+                onShowFeedback("Generated A4 Schedule Table PDF!")
+              }.onFailure { err ->
+                onShowFeedback("PDF export failed: ${err.localizedMessage}")
+              }
+            },
+            shape = IosSharpButtonShape,
+            colors = ButtonDefaults.buttonColors(
+              containerColor = actions.exportDocs,
+              contentColor = Color.White
+            ),
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 11.dp),
+            modifier = Modifier
+              .weight(1.1f)
+              .testTag("dialog_share_table_pdf_btn")
+          ) {
+            Icon(
+              imageVector = Icons.Default.PictureAsPdf,
+              contentDescription = null,
+              modifier = Modifier.size(16.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+              text = "Share as PDF Table",
+              fontSize = 11.sp,
+              fontWeight = FontWeight.ExtraBold,
+              maxLines = 1,
+              softWrap = false
+            )
+          }
+
+          Box(
+            modifier = Modifier
+              .size(42.dp)
+              .neumorphicExtruded(
+                shape = IosSharpButtonShape,
+                elevation = 2.5.dp,
+                blurRadius = 5.dp,
+                neu = neu
+              ),
+            contentAlignment = Alignment.Center
+          ) {
+            IconButton(
+              onClick = {
+                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText(table.cardTitle, whatsAppTableText))
+                Toast.makeText(
+                  context,
+                  "Copied formatted schedule table to clipboard!",
+                  Toast.LENGTH_SHORT
+                ).show()
+                onShowFeedback("Copied formatted schedule table!")
+              },
+              modifier = Modifier.testTag("dialog_copy_table_btn")
+            ) {
+              Icon(
+                imageVector = Icons.Default.ContentCopy,
+                contentDescription = "Copy Table",
+                tint = neu.primaryAccent,
+                modifier = Modifier.size(18.dp)
+              )
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun TableKpiCell(
+  label: String,
+  value: String,
+  accent: Color,
+  modifier: Modifier = Modifier
+) {
+  val neu = LocalNeumorphicColors.current
+  Box(
+    modifier = modifier
+      .neumorphicInset(
+        shape = IosSharpButtonShape,
+        depth = 2.dp,
+        blurRadius = 4.dp,
+        accentTint = accent,
+        accentTintAlpha = 0.08f,
+        borderColor = accent.copy(alpha = 0.28f),
+        neu = neu
+      )
+      .padding(horizontal = 6.dp, vertical = 7.dp),
+    contentAlignment = Alignment.Center
+  ) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+      Text(
+        text = label,
+        fontSize = 9.sp,
+        fontWeight = FontWeight.Bold,
+        color = neu.textSecondary,
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis
+      )
+      Text(
+        text = value,
+        fontFamily = JetBrainsMonoFontFamily,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.ExtraBold,
+        color = accent,
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis
+      )
+    }
+  }
+}
+

@@ -2570,6 +2570,18 @@ private fun SmartBridgeCard(
 ) {
   val neu = LocalNeumorphicColors.current
   val actions = LocalFunctionalActionColors.current
+  var showBridgeTableDialog by remember { mutableStateOf(false) }
+  val shareTable = remember(bridge) {
+    com.example.domain.OptimizerTableShareEngine.fromSmartLeaveBridge(bridge)
+  }
+
+  if (showBridgeTableDialog) {
+    OptimizerCardTableShareDialog(
+      table = shareTable,
+      onDismiss = { showBridgeTableDialog = false }
+    )
+  }
+
   Box(
     modifier = Modifier
       .fillMaxWidth()
@@ -2732,6 +2744,12 @@ private fun SmartBridgeCard(
         modifier = Modifier
           .fillMaxWidth()
           .testTag("apply_bridge_${bridge.id}")
+      )
+      Spacer(modifier = Modifier.height(8.dp))
+      OptimizerQuickTableShareBar(
+        table = shareTable,
+        tagPrefix = "smart_bridge_${bridge.id}",
+        onOpenTablePreview = { showBridgeTableDialog = true }
       )
     }
   }

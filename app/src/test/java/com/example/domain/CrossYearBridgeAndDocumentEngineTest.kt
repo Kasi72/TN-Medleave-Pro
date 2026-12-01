@@ -89,4 +89,30 @@ class CrossYearBridgeAndDocumentEngineTest {
       assertTrue(formalBody.contains("Government Erode Medical College & Hospital"))
     }
   }
+
+  @Test
+  fun optimizerTableShareEngine_formatsCleanWhatsAppVisualTableForCrossYearAndRangeCards() {
+    val sampleRecords = listOf(
+      LeaveRecord(id = "gh1", leaveType = "GH_WORKED", dateIso = "2026-10-20", year = 2026L, pairedDateIso = "")
+    )
+    val summary2026 = LeaveOptimizerEngine.computeYearSummary(sampleRecords, 2026L)
+    val summary2027 = LeaveOptimizerEngine.computeYearSummary(sampleRecords, 2027L)
+    val scenarios = CrossYearPongalBridgeEngine.buildCrossYearScenarios(
+      summary2026 = summary2026,
+      summary2027 = summary2027,
+      allRecords = sampleRecords
+    )
+
+    val xmasTable = OptimizerTableShareEngine.fromCrossYearScenario(scenarios.first())
+    val waText = OptimizerTableShareEngine.formatWhatsAppVisualTable(xmasTable)
+
+    assertTrue(waText.contains("OPTIMIZER SCHEDULE TABLE"))
+    assertTrue(waText.contains("DAY-BY-DAY HOLIDAY & BRIDGE TABLE"))
+    assertTrue(waText.contains("Total Off"))
+    assertTrue(waText.contains("Free GH/Wknd"))
+    assertTrue(waText.contains("Credits Used"))
+    assertTrue(waText.contains("Efficiency"))
+    assertTrue(waText.contains("24 Dec '26"))
+  }
 }
+

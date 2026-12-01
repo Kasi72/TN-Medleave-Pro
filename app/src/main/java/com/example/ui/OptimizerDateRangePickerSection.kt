@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.EventAvailable
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -40,7 +41,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDateRangePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,6 +57,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.LeaveCategory
 import com.example.data.SmartLeaveBridge
+import com.example.domain.OptimizerTableRow
+import com.example.domain.OptimizerTableShareEngine
 import com.example.domain.TnHolidays2027Catalog
 import com.example.ui.theme.BadgeClGreen
 import com.example.ui.theme.BadgeColCyan
@@ -541,6 +547,60 @@ fun OptimizerMaterial3CalendarSection(
 
     // 3. Live Selected Range Holiday & Long-Weekend Breakdown + 1-Tap Apply
     if (dayInspections.isNotEmpty()) {
+      var showRangeTableShareDialog by remember { mutableStateOf(false) }
+      val rangeShareTable = remember(
+        selectedStartDate,
+        selectedEndDate,
+        totalDaysSelected,
+        freeHolidayOrWeekendDays,
+        leaveCreditsRequired,
+        efficiencyRatio,
+        exceedsTenDayCap,
+        dayInspections
+      ) {
+        val startIso = selectedStartDate?.toString() ?: dayInspections.first().dateIso
+        val endIso = selectedEndDate?.toString() ?: dayInspections.last().dateIso
+        val tableRows = dayInspections.mapIndexed { idx, d ->
+          val parsed = runCatching { LocalDate.parse(d.dateIso) }.getOrNull()
+          val shortDate = parsed?.format(DateTimeFormatter.ofPattern("dd MMM ''yy", Locale.ENGLISH)) ?: d.dateIso
+          val tag = when (d.suggestedCategory) {
+            "GH" -> "FREE GH"
+            "WEEKEND" -> "WEEKEND"
+            "RH" -> "RH/RL"
+            else -> "CL BRIDGE"
+          }
+          val cost = if (d.isFreeDay) "0.0 Cr" else "1.0 Cr"
+          OptimizerTableRow(
+            index = idx + 1,
+            dateIso = d.dateIso,
+            dateShort = shortDate,
+            dayShort = d.dayShort,
+            statusTag = tag,
+            creditCost = cost,
+            particulars = d.dayLabel,
+            isFreeDay = d.isFreeDay
+          )
+        }
+        OptimizerTableShareEngine.fromM3RangeBreakdown(
+          startDateIso = startIso,
+          endDateIso = endIso,
+          totalDaysSelected = totalDaysSelected,
+          freeHolidayOrWeekendDays = freeHolidayOrWeekendDays,
+          leaveCreditsRequired = leaveCreditsRequired,
+          efficiencyRatio = efficiencyRatio,
+          exceedsTenDayCap = exceedsTenDayCap,
+          rows = tableRows
+        )
+      }
+
+      if (showRangeTableShareDialog) {
+        OptimizerCardTableShareDialog(
+          table = rangeShareTable,
+          onDismiss = { showRangeTableShareDialog = false },
+          onShowFeedback = onShowStatusBanner
+        )
+      }
+
       Box(
         modifier = Modifier
           .fillMaxWidth()
@@ -554,6 +614,7 @@ fun OptimizerMaterial3CalendarSection(
           )
           .testTag("m3_selected_range_breakdown_card")
       ) {
+        val actions = LocalFunctionalActionColors.current
         Column(
           modifier = Modifier.padding(16.dp),
           verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -565,7 +626,8 @@ fun OptimizerMaterial3CalendarSection(
           ) {
             Row(
               verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(8.dp)
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+              modifier = Modifier.weight(1f)
             ) {
               Icon(
                 imageVector = if (exceedsTenDayCap) Icons.Default.WarningAmber else Icons.Default.CheckCircle,
@@ -583,6 +645,43 @@ fun OptimizerMaterial3CalendarSection(
                 color = if (exceedsTenDayCap) StatusAlertRed else EmeraldOptimal,
                 fontWeight = FontWeight.ExtraBold
               )
+            }
+
+            Spacer(modifier = Modifier.width(8.dp))
+
+            Box(
+              modifier = Modifier
+                .neumorphicExtruded(
+                  shape = IosSharpBadgeShape,
+                  elevation = 2.dp,
+                  blurRadius = 4.dp,
+                  surfaceColor = actions.shareHandover,
+                  neu = neu
+                )
+                .clickable { showRangeTableShareDialog = true }
+                .padding(horizontal = 9.dp, vertical = 6.dp)
+                .testTag("m3_range_header_share_table_btn")
+            ) {
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+              ) {
+                Icon(
+                  imageVector = Icons.Default.Share,
+                  contentDescription = "Share Range Breakdown as Table",
+                  tint = Color.White,
+                  modifier = Modifier.size(13.dp)
+                )
+                Text(
+                  text = "SHARE TABLE",
+                  fontFamily = JetBrainsMonoFontFamily,
+                  fontSize = 9.5.sp,
+                  fontWeight = FontWeight.ExtraBold,
+                  color = Color.White,
+                  maxLines = 1,
+                  softWrap = false
+                )
+              }
             }
           }
 
@@ -688,7 +787,6 @@ fun OptimizerMaterial3CalendarSection(
           }
 
           val workingLeaveDays = dayInspections.filter { !it.isFreeDay }
-          val actions = LocalFunctionalActionColors.current
           if (workingLeaveDays.isNotEmpty() && !exceedsTenDayCap) {
             Button(
               onClick = {
@@ -743,6 +841,14 @@ fun OptimizerMaterial3CalendarSection(
               )
             }
           }
+
+          // Share Card as Formatted Table Row (WhatsApp Table | PDF Table | Preview Table)
+          OptimizerQuickTableShareBar(
+            table = rangeShareTable,
+            tagPrefix = "m3_range_card",
+            onOpenTablePreview = { showRangeTableShareDialog = true },
+            onShowFeedback = onShowStatusBanner
+          )
         }
       }
     }

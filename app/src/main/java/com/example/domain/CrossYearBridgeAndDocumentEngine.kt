@@ -1214,3 +1214,561 @@ object TodayCommandDeckEngine {
     )
   }
 }
+
+/**
+ * Single row in a structured Optimizer Schedule & Credit Allocation Table for WhatsApp & A4 PDF export.
+ */
+data class OptimizerTableRow(
+  val index: Int,
+  val dateIso: String,
+  val dateShort: String,
+  val dayShort: String,
+  val statusTag: String,
+  val creditCost: String,
+  val particulars: String,
+  val isFreeDay: Boolean
+)
+
+/**
+ * Universal tabular representation of any Optimizer Card (Cross-Year Split-Quota Bridge,
+ * M3 Selected Date Range Breakdown, Smart Leave Bridge, or AI Strategic Recommendation).
+ */
+data class OptimizerShareableCardTable(
+  val cardTitle: String,
+  val windowRangeText: String,
+  val complianceBadgeText: String,
+  val totalDaysOffText: String,
+  val freeDaysText: String,
+  val creditsUsedText: String,
+  val efficiencyRoiText: String,
+  val quotaMixSummary: String,
+  val strategicNote: String,
+  val rows: List<OptimizerTableRow>
+)
+
+/**
+ * Formats any Optimizer card into:
+ *  1. A crisp, visually aligned monospace WhatsApp Table (for instant visual scanning in chat).
+ *  2. A print-ready, color-coded A4 Schedule Table PDF (via Android's native PdfDocument).
+ */
+object OptimizerTableShareEngine {
+
+  private val isoFmt: DateTimeFormatter = DateTimeFormatter.ISO_LOCAL_DATE
+  private val shortDateFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("dd MMM ''yy", Locale.ENGLISH)
+  private val dayShortFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE", Locale.ENGLISH)
+
+  private fun parseDateSafe(dateIso: String): LocalDate? =
+    runCatching { LocalDate.parse(dateIso.trim().take(10), isoFmt) }.getOrNull()
+
+  private fun formatShortDate(dateIso: String, fallback: String = dateIso): String {
+    val parsed = parseDateSafe(dateIso) ?: return fallback.take(11)
+    return parsed.format(shortDateFmt)
+  }
+
+  private fun formatDayShort(dateIso: String, fallbackLabel: String = ""): String {
+    val parsed = parseDateSafe(dateIso)
+    if (parsed != null) return parsed.format(dayShortFmt)
+    return fallbackLabel.substringBefore(",").trim().take(3).ifBlank { "Day" }
+  }
+
+  /**
+   * Builds a shareable table from a Cross-Year Dec 2026 -> Jan 2027 Pongal Bridge Scenario card.
+   */
+  fun fromCrossYearScenario(scenario: CrossYearBridgeScenario): OptimizerShareableCardTable {
+    val cl26Str = if (scenario.dec2026ClBurn % 1.0 == 0.0) {
+      scenario.dec2026ClBurn.toInt().toString()
+    } else {
+      String.format(Locale.US, "%.1f", scenario.dec2026ClBurn)
+    }
+    val cl27Str = if (scenario.jan2027ClDebit % 1.0 == 0.0) {
+      scenario.jan2027ClDebit.toInt().toString()
+    } else {
+      String.format(Locale.US, "%.1f", scenario.jan2027ClDebit)
+    }
+    val totalCredits = scenario.totalLeaveCreditsSpent
+    val totalCrStr = if (totalCredits % 1.0 == 0.0) {
+      "${totalCredits.toInt()} Cr"
+    } else {
+      String.format(Locale.US, "%.1f Cr", totalCredits)
+    }
+
+    val mixParts = mutableListOf<String>()
+    if (scenario.dec2026ClBurn > 0 || scenario.dec2026RhBurn > 0) {
+      mixParts.add("2026 Burn: $cl26Str CL / ${scenario.dec2026RhBurn} RH")
+    }
+    if (scenario.carryoverColUsed > 0) {
+      mixParts.add("180d COL Carryover: ${scenario.carryoverColUsed}d")
+    }
+    if (scenario.jan2027ClDebit > 0 || scenario.jan2027RhDebit > 0) {
+      mixParts.add("2027 Debit: $cl27Str CL / ${scenario.jan2027RhDebit} RH")
+    }
+
+    val tableRows = scenario.dailySteps.mapIndexed { idx, step ->
+      val yrSuffix = "'${step.yearBucket.toString().takeLast(2)}"
+      val (tag, cost, isFree) = when (step.badgeType) {
+        "GH" -> Triple("FREE GH", "0.0 Cr", true)
+        "WEEKEND" -> Triple("WEEKEND", "0.0 Cr", true)
+        "DUTY_ANCHOR" -> Triple("DUTY", "0.0 Cr", true)
+        "RH" -> Triple("RH $yrSuffix", "1.0 Cr", false)
+        "COL" -> Triple("COL 180d", "1.0 Cr", false)
+        else -> Triple("CL $yrSuffix", "1.0 Cr", false)
+      }
+      OptimizerTableRow(
+        index = idx + 1,
+        dateIso = step.dateIso,
+        dateShort = formatShortDate(step.dateIso),
+        dayShort = formatDayShort(step.dateIso, step.dayLabel),
+        statusTag = tag,
+        creditCost = cost,
+        particulars = step.description,
+        isFreeDay = isFree
+      )
+    }
+
+    return OptimizerShareableCardTable(
+      cardTitle = scenario.title,
+      windowRangeText = "${scenario.startDateIso} → ${scenario.endDateIso}",
+      complianceBadgeText = scenario.ruleComplianceBadge,
+      totalDaysOffText = "${scenario.totalDaysOff} Days",
+      freeDaysText = "${scenario.freeHolidaysAndWeekends} Days",
+      creditsUsedText = totalCrStr,
+      efficiencyRoiText = "${scenario.roiMultiplier} ROI",
+      quotaMixSummary = mixParts.joinToString(" • ").ifBlank { "Split-Quota Optimized" },
+      strategicNote = scenario.whyCommonsenseSummary,
+      rows = tableRows
+    )
+  }
+
+  /**
+   * Builds a shareable table from the M3 DateRangePicker Selected Range Breakdown card.
+   */
+  fun fromM3RangeBreakdown(
+    startDateIso: String,
+    endDateIso: String,
+    totalDaysSelected: Int,
+    freeHolidayOrWeekendDays: Int,
+    leaveCreditsRequired: Int,
+    efficiencyRatio: String,
+    exceedsTenDayCap: Boolean,
+    rows: List<OptimizerTableRow>
+  ): OptimizerShareableCardTable {
+    val clCount = rows.count { !it.isFreeDay && !it.statusTag.contains("RH") }
+    val rhCount = rows.count { !it.isFreeDay && it.statusTag.contains("RH") }
+    val mixParts = mutableListOf<String>()
+    if (clCount > 0) mixParts.add("$clCount CL Bridge")
+    if (rhCount > 0) mixParts.add("$rhCount RH/RL Credit")
+    if (freeHolidayOrWeekendDays > 0) mixParts.add("$freeHolidayOrWeekendDays Free GH/Weekend")
+
+    val complianceText = if (exceedsTenDayCap) {
+      "Exceeds TN 10-Day Continuous Absence Cap ($totalDaysSelected Days)"
+    } else {
+      "TN Leave Rules 1933 Compliant • ≤10d Continuous Ceiling Verified"
+    }
+
+    return OptimizerShareableCardTable(
+      cardTitle = "Holiday & Bridge Splicing Breakdown ($startDateIso → $endDateIso)",
+      windowRangeText = "$startDateIso → $endDateIso",
+      complianceBadgeText = complianceText,
+      totalDaysOffText = "$totalDaysSelected Days",
+      freeDaysText = "$freeHolidayOrWeekendDays Days",
+      creditsUsedText = "$leaveCreditsRequired Cr",
+      efficiencyRoiText = "$efficiencyRatio Yield",
+      quotaMixSummary = mixParts.joinToString(" • ").ifBlank { "Zero-Debit Window" },
+      strategicNote = "Day-by-Day Holiday & Bridge Splicing Breakdown generated from TN MedLeave Pro Optimizer Calendar.",
+      rows = rows
+    )
+  }
+
+  /**
+   * Builds a shareable table from a SmartLeaveBridge card.
+   */
+  fun fromSmartLeaveBridge(bridge: SmartLeaveBridge): OptimizerShareableCardTable {
+    val freeCount = bridge.dayByDayBreakdown.count {
+      it.badgeType.uppercase(Locale.US) in setOf("GH", "WEEKEND")
+    }
+    val rows = bridge.dayByDayBreakdown.mapIndexed { idx, step ->
+      val upper = step.badgeType.uppercase(Locale.US)
+      val isFree = upper in setOf("GH", "WEEKEND")
+      val tag = when (upper) {
+        "GH" -> "FREE GH"
+        "WEEKEND" -> "WEEKEND"
+        "RH" -> "RH/RL"
+        "COL" -> "COL 180d"
+        else -> upper.take(8)
+      }
+      val cost = if (isFree) "0.0 Cr" else "1.0 Cr"
+      val dayPart = step.dayLabel.substringBefore(",").trim().take(3)
+      val datePart = step.dayLabel.substringAfter(",", step.dayLabel).trim().take(11)
+      OptimizerTableRow(
+        index = idx + 1,
+        dateIso = bridge.startDateIso,
+        dateShort = datePart.ifBlank { step.dayLabel.take(11) },
+        dayShort = dayPart.ifBlank { "Day" },
+        statusTag = tag,
+        creditCost = cost,
+        particulars = step.description,
+        isFreeDay = isFree
+      )
+    }
+
+    return OptimizerShareableCardTable(
+      cardTitle = bridge.title,
+      windowRangeText = "${bridge.startDateIso} → ${bridge.endDateIso}",
+      complianceBadgeText = bridge.tnRuleComplianceNote,
+      totalDaysOffText = "${bridge.totalDaysOff} Days",
+      freeDaysText = "$freeCount Days",
+      creditsUsedText = "${bridge.leaveCreditsRequired} Cr",
+      efficiencyRoiText = "${bridge.efficiencyRatio}x Yield",
+      quotaMixSummary = bridge.recommendedMix,
+      strategicNote = bridge.tnRuleComplianceNote,
+      rows = rows
+    )
+  }
+
+  /**
+   * Builds a shareable table from an AI Leave Recommendation card.
+   */
+  fun fromAiRecommendation(rec: AiLeaveRecommendation): OptimizerShareableCardTable {
+    val freeCount = rec.dailyPlan.count {
+      it.creditType.uppercase(Locale.US) in setOf("GH", "WEEKEND", "FREE", "DUTY")
+    }
+    val rows = rec.dailyPlan.mapIndexed { idx, step ->
+      val upper = step.creditType.uppercase(Locale.US)
+      val isFree = upper in setOf("GH", "WEEKEND", "FREE", "DUTY")
+      val tag = when (upper) {
+        "GH" -> "FREE GH"
+        "WEEKEND" -> "WEEKEND"
+        "RH" -> "RH/RL"
+        "COL" -> "COL 180d"
+        "HALF_CL" -> "0.5 CL"
+        else -> upper.take(8)
+      }
+      val cost = when {
+        isFree -> "0.0 Cr"
+        upper == "HALF_CL" -> "0.5 Cr"
+        else -> "1.0 Cr"
+      }
+      val dayPart = step.dayLabel.substringBefore(" ").trim().take(3)
+      val datePart = step.dayLabel.substringAfter(" ", step.dayLabel).trim().take(11)
+      OptimizerTableRow(
+        index = idx + 1,
+        dateIso = step.dayLabel,
+        dateShort = datePart.ifBlank { step.dayLabel.take(11) },
+        dayShort = dayPart.ifBlank { "Day" },
+        statusTag = tag,
+        creditCost = cost,
+        particulars = step.description,
+        isFreeDay = isFree
+      )
+    }
+
+    val creditsFmt = if (rec.leaveCreditsUsed % 1.0 == 0.0) {
+      "${rec.leaveCreditsUsed.toInt()} Cr"
+    } else {
+      String.format(Locale.US, "%.1f Cr", rec.leaveCreditsUsed)
+    }
+
+    return OptimizerShareableCardTable(
+      cardTitle = rec.title,
+      windowRangeText = "${rec.startDateIso} → ${rec.endDateIso}",
+      complianceBadgeText = rec.tnRuleComplianceCheck,
+      totalDaysOffText = "${rec.totalDaysOff} Days",
+      freeDaysText = "$freeCount Days",
+      creditsUsedText = creditsFmt,
+      efficiencyRoiText = "${rec.efficiencyMultiplier}x ROI",
+      quotaMixSummary = rec.creditMixSummary,
+      strategicNote = rec.whyOptimalForHod,
+      rows = rows
+    )
+  }
+
+  /**
+   * Formats the Optimizer card into a visually structured, monospace-aligned WhatsApp Table
+   * so the user can scan dates, days, credit tags, costs, and holiday particulars immediately.
+   */
+  fun formatWhatsAppVisualTable(table: OptimizerShareableCardTable): String {
+    return buildString {
+      appendLine("*📊 TN MEDLEAVE PRO • OPTIMIZER SCHEDULE TABLE*")
+      appendLine("*${table.cardTitle}*")
+      appendLine("🗓️ *Window:* ${table.windowRangeText}")
+      appendLine("✅ *Compliance:* ${table.complianceBadgeText}")
+      appendLine()
+      appendLine("```")
+      appendLine("┌───────────────┬──────────────────┐")
+      appendLine(String.format(Locale.US, "│ %-13s │ %-16s │", "Total Off", table.totalDaysOffText.take(16)))
+      appendLine(String.format(Locale.US, "│ %-13s │ %-16s │", "Free GH/Wknd", table.freeDaysText.take(16)))
+      appendLine(String.format(Locale.US, "│ %-13s │ %-16s │", "Credits Used", table.creditsUsedText.take(16)))
+      appendLine(String.format(Locale.US, "│ %-13s │ %-16s │", "Efficiency", table.efficiencyRoiText.take(16)))
+      appendLine("└───────────────┴──────────────────┘")
+      appendLine("```")
+      if (table.quotaMixSummary.isNotBlank()) {
+        appendLine("🎯 *Quota Mix:* ${table.quotaMixSummary}")
+      }
+      appendLine()
+      appendLine("*📋 DAY-BY-DAY HOLIDAY & BRIDGE TABLE*")
+      appendLine("```")
+      appendLine(String.format(Locale.US, "%-2s | %-10s | %-3s | %-8s | %-6s | %s", "#", "Date", "Day", "Tag", "Debit", "Particulars"))
+      appendLine("---+------------+-----+----------+--------+-----------------------")
+      table.rows.forEach { row ->
+        val numStr = String.format(Locale.US, "%02d", row.index)
+        val dateCol = row.dateShort.take(10).padEnd(10)
+        val dayCol = row.dayShort.take(3).padEnd(3)
+        val tagCol = row.statusTag.take(8).padEnd(8)
+        val costCol = row.creditCost.take(6).padEnd(6)
+        val partCol = row.particulars.take(26)
+        appendLine("$numStr | $dateCol | $dayCol | $tagCol | $costCol | $partCol")
+      }
+      appendLine("```")
+      if (table.strategicNote.isNotBlank()) {
+        appendLine("💡 *Summary:* ${table.strategicNote}")
+      }
+    }.trim()
+  }
+
+  /**
+   * Renders a high-contrast, color-coded A4 Schedule Table PDF for the Optimizer Card and launches Android's Share/Print sheet.
+   */
+  fun exportAndShareTablePdf(
+    context: Context,
+    table: OptimizerShareableCardTable
+  ): Result<File> {
+    return runCatching {
+      val a4Width = 595
+      val a4Height = 842
+      val marginH = 32f
+      val contentW = a4Width - (marginH * 2f)
+
+      val pdf = PdfDocument()
+      val page = pdf.startPage(PdfDocument.PageInfo.Builder(a4Width, a4Height, 1).create())
+      val canvas: Canvas = page.canvas
+      val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+      val navyDark = Color.rgb(15, 23, 42)
+      val emeraldAccent = Color.rgb(5, 150, 105)
+      val cyanAccent = Color.rgb(2, 132, 199)
+      val goldAccent = Color.rgb(180, 83, 9)
+      val slateDark = Color.rgb(30, 41, 59)
+      val slateMuted = Color.rgb(100, 116, 139)
+      val zebraEven = Color.rgb(248, 250, 252)
+      val zebraOdd = Color.WHITE
+      val borderLight = Color.rgb(203, 213, 225)
+
+      // 1. Top Header Banner
+      val headerRect = RectF(marginH, 28f, a4Width - marginH, 108f)
+      paint.style = Paint.Style.FILL
+      paint.color = navyDark
+      canvas.drawRoundRect(headerRect, 10f, 10f, paint)
+
+      paint.color = emeraldAccent
+      canvas.drawRoundRect(RectF(marginH, 28f, a4Width - marginH, 34f), 4f, 4f, paint)
+
+      paint.textAlign = Paint.Align.LEFT
+      paint.color = Color.rgb(110, 231, 183)
+      paint.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+      paint.textSize = 8.5f
+      canvas.drawText("TN MEDLEAVE PRO • AI OPTIMIZER SCHEDULE & BRIDGE BREAKDOWN TABLE", marginH + 14f, 50f, paint)
+
+      paint.color = Color.WHITE
+      paint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+      paint.textSize = 13f
+      canvas.drawText(table.cardTitle.take(62), marginH + 14f, 70f, paint)
+
+      paint.color = Color.rgb(186, 230, 253)
+      paint.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
+      paint.textSize = 9f
+      canvas.drawText("Window: ${table.windowRangeText}  •  ${table.complianceBadgeText.take(58)}", marginH + 14f, 88f, paint)
+
+      // 2. 4-Column KPI Summary Strip
+      var y = 120f
+      val kpiItems = listOf(
+        Triple("TOTAL OFF", table.totalDaysOffText, emeraldAccent),
+        Triple("FREE GH / WKND", table.freeDaysText, goldAccent),
+        Triple("CREDITS USED", table.creditsUsedText, cyanAccent),
+        Triple("EFFICIENCY ROI", table.efficiencyRoiText, emeraldAccent)
+      )
+      val gap = 8f
+      val boxW = (contentW - (gap * 3f)) / 4f
+      val boxH = 48f
+
+      kpiItems.forEachIndexed { idx, (label, value, accentColor) ->
+        val left = marginH + idx * (boxW + gap)
+        val rect = RectF(left, y, left + boxW, y + boxH)
+        paint.style = Paint.Style.FILL
+        paint.color = zebraEven
+        canvas.drawRoundRect(rect, 8f, 8f, paint)
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 1f
+        paint.color = borderLight
+        canvas.drawRoundRect(rect, 8f, 8f, paint)
+        paint.style = Paint.Style.FILL
+
+        paint.textAlign = Paint.Align.CENTER
+        val cx = left + (boxW / 2f)
+        paint.color = slateMuted
+        paint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        paint.textSize = 7.8f
+        canvas.drawText(label, cx, y + 18f, paint)
+
+        paint.color = accentColor
+        paint.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+        paint.textSize = 12f
+        canvas.drawText(value.take(14), cx, y + 36f, paint)
+      }
+
+      y += boxH + 10f
+
+      // 3. Quota Mix Bar
+      val mixRect = RectF(marginH, y, a4Width - marginH, y + 24f)
+      paint.style = Paint.Style.FILL
+      paint.color = Color.rgb(240, 253, 244)
+      canvas.drawRoundRect(mixRect, 6f, 6f, paint)
+      paint.style = Paint.Style.STROKE
+      paint.color = Color.rgb(167, 243, 208)
+      canvas.drawRoundRect(mixRect, 6f, 6f, paint)
+      paint.style = Paint.Style.FILL
+
+      paint.textAlign = Paint.Align.LEFT
+      paint.color = emeraldAccent
+      paint.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+      paint.textSize = 8.5f
+      canvas.drawText("Quota Allocation Mix: ${table.quotaMixSummary.take(86)}", marginH + 10f, y + 15.5f, paint)
+
+      y += 36f
+
+      // 4. Structured Day-by-Day Table Header
+      val colX = floatArrayOf(
+        marginH,               // # (width 28)
+        marginH + 28f,         // Date (width 76)
+        marginH + 104f,        // Day (width 42)
+        marginH + 146f,        // Tag (width 76)
+        marginH + 222f,        // Debit (width 56)
+        marginH + 278f         // Particulars (remaining width)
+      )
+      val tableRight = a4Width - marginH
+      val headerH = 24f
+      val tableHeaderRect = RectF(marginH, y, tableRight, y + headerH)
+      paint.style = Paint.Style.FILL
+      paint.color = navyDark
+      canvas.drawRoundRect(tableHeaderRect, 6f, 6f, paint)
+
+      paint.color = Color.WHITE
+      paint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+      paint.textSize = 8.5f
+      val headers = listOf("#", "DATE", "DAY", "QUOTA / TAG", "DEBIT", "HOLIDAY & BRIDGE PARTICULARS")
+      headers.forEachIndexed { i, h ->
+        canvas.drawText(h, colX[i] + 6f, y + 15.5f, paint)
+      }
+
+      y += headerH
+
+      // 5. Table Rows
+      val maxRows = table.rows.take(22)
+      val rowH = 22f
+      maxRows.forEachIndexed { idx, row ->
+        val rowTop = y + (idx * rowH)
+        val rowRect = RectF(marginH, rowTop, tableRight, rowTop + rowH)
+        paint.style = Paint.Style.FILL
+        paint.color = if (idx % 2 == 0) zebraOdd else zebraEven
+        canvas.drawRect(rowRect, paint)
+
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 0.6f
+        paint.color = borderLight
+        canvas.drawRect(rowRect, paint)
+
+        // Vertical column dividers
+        for (c in 1 until colX.size) {
+          canvas.drawLine(colX[c], rowTop, colX[c], rowTop + rowH, paint)
+        }
+        paint.style = Paint.Style.FILL
+
+        val textY = rowTop + 14.5f
+        paint.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+        paint.textSize = 8.5f
+        paint.color = slateMuted
+        canvas.drawText(String.format(Locale.US, "%02d", row.index), colX[0] + 6f, textY, paint)
+
+        paint.color = slateDark
+        canvas.drawText(row.dateShort.take(11), colX[1] + 6f, textY, paint)
+        canvas.drawText(row.dayShort.take(4), colX[2] + 6f, textY, paint)
+
+        // Status Tag pill
+        val tagColor = when {
+          row.statusTag.contains("GH") -> goldAccent
+          row.statusTag.contains("WEEKEND") -> emeraldAccent
+          row.statusTag.contains("COL") -> cyanAccent
+          row.statusTag.contains("RH") -> Color.rgb(13, 148, 136)
+          else -> navyDark
+        }
+        paint.color = tagColor
+        canvas.drawText(row.statusTag.take(10), colX[3] + 6f, textY, paint)
+
+        paint.color = if (row.isFreeDay) emeraldAccent else cyanAccent
+        canvas.drawText(row.creditCost.take(8), colX[4] + 6f, textY, paint)
+
+        paint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+        paint.color = slateDark
+        canvas.drawText(row.particulars.take(48), colX[5] + 6f, textY, paint)
+      }
+
+      y += (maxRows.size * rowH) + 14f
+
+      // 6. Strategic Rationale & Compliance Box
+      if (y + 52f < a4Height - 30f) {
+        val noteRect = RectF(marginH, y, tableRight, y + 46f)
+        paint.style = Paint.Style.FILL
+        paint.color = zebraEven
+        canvas.drawRoundRect(noteRect, 6f, 6f, paint)
+        paint.style = Paint.Style.STROKE
+        paint.color = borderLight
+        canvas.drawRoundRect(noteRect, 6f, 6f, paint)
+        paint.style = Paint.Style.FILL
+
+        paint.color = navyDark
+        paint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        paint.textSize = 8f
+        canvas.drawText("STRATEGIC RATIONALE & STATUTORY COMPLIANCE (TN LEAVE RULES 1933 / FR ANNEXURE VII):", marginH + 10f, y + 15f, paint)
+
+        paint.color = slateDark
+        paint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+        paint.textSize = 8.2f
+        canvas.drawText(table.strategicNote.take(105), marginH + 10f, y + 31f, paint)
+      }
+
+      // Footer
+      val todayFmt = LocalDate.now().format(DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.ENGLISH))
+      paint.color = slateMuted
+      paint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+      paint.textSize = 7.5f
+      canvas.drawText(
+        "Generated by TN MedLeave Pro • Visual Optimizer Schedule Table • $todayFmt",
+        marginH,
+        a4Height - 18f,
+        paint
+      )
+
+      pdf.finishPage(page)
+
+      val exportDir = File(context.cacheDir, "exports").apply { if (!exists()) mkdirs() }
+      val safeSlug = table.cardTitle.replace(Regex("[^a-zA-Z0-9_-]"), "_").take(38)
+      val outFile = File(exportDir, "TN_MedLeave_Table_${safeSlug}.pdf")
+      FileOutputStream(outFile).use { pdf.writeTo(it) }
+      pdf.close()
+
+      val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", outFile)
+      val shareIntent = Intent(Intent.ACTION_SEND).apply {
+        type = "application/pdf"
+        putExtra(Intent.EXTRA_STREAM, uri)
+        putExtra(Intent.EXTRA_SUBJECT, "Optimizer Schedule Table — ${table.cardTitle}")
+        putExtra(Intent.EXTRA_TEXT, formatWhatsAppVisualTable(table))
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+      }
+      val chooser = Intent.createChooser(shareIntent, "Share Optimizer Schedule Table PDF").apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      }
+      context.startActivity(chooser)
+      outFile
+    }
+  }
+}
+
