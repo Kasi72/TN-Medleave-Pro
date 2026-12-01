@@ -586,7 +586,8 @@ fun MainFeatureHost(
               onRestoreArchivedLapsedCols = {
                 viewModel.restoreArchivedLapsedCols()
               },
-              isClearingLapsedCols = isClearingExpiredGh
+              isClearingLapsedCols = isClearingExpiredGh,
+              dutyShifts = dutyShifts
             )
             1 -> LedgerTabScreen(
               state = state,

@@ -188,6 +188,7 @@ fun LeavePaperworkDialog(
 
   var showJoiningReportPreview by remember { mutableStateOf(false) }
   var showSlipFullscreen by remember { mutableStateOf(false) }
+  var showOfficialDocStudio by remember { mutableStateOf(false) }
 
   val slipFileName = existingWorkflow?.slipLocalFileName.orEmpty()
   val slipBitmap = remember(slipFileName) {
@@ -476,13 +477,40 @@ fun LeavePaperworkDialog(
           }
         }
 
-        // 4. One-Tap Clinical Action Tools: Joining Report, Google Calendar, WhatsApp Handover
+        // 4. One-Tap Clinical Action Tools: Official Letter/Handover/Joining Studio, Joining Report, Google Calendar, WhatsApp Handover
         Text(
           text = "ONE-TAP OFFICIAL TOOLS & SHARING",
           fontSize = 10.sp,
           fontWeight = FontWeight.ExtraBold,
           color = neu.textSecondary
         )
+        Box(
+          modifier = Modifier
+            .fillMaxWidth()
+            .neumorphicExtruded(
+              shape = IosSharpButtonShape,
+              elevation = 3.dp,
+              blurRadius = 6.dp,
+              surfaceColor = neu.primaryAccent,
+              neu = neu
+            )
+            .clickable { showOfficialDocStudio = true }
+            .padding(vertical = 11.dp, horizontal = 12.dp)
+            .testTag("open_official_doc_studio_from_paperwork_btn"),
+          contentAlignment = Alignment.Center
+        ) {
+          Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.PictureAsPdf, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+              text = "1-Tap Leave Letter / Handover (WhatsApp + A4 PDF)",
+              fontSize = 11.5.sp,
+              fontWeight = FontWeight.ExtraBold,
+              color = Color.White,
+              maxLines = 1
+            )
+          }
+        }
         Row(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -812,6 +840,21 @@ fun LeavePaperworkDialog(
         }
       }
     }
+  }
+
+  if (showOfficialDocStudio) {
+    val req = remember(record, reliever, orderNo, joiningDateIso, joiningSession, workflowNotes) {
+      com.example.domain.OfficialLeaveDocumentEngine.fromLeaveRecord(
+        context = context,
+        record = record,
+        workflow = buildCurrentMeta()
+      )
+    }
+    OfficialLeaveDocumentStudioDialog(
+      initialRequest = req,
+      onDismiss = { showOfficialDocStudio = false },
+      onShowFeedback = onShowFeedback
+    )
   }
 }
 

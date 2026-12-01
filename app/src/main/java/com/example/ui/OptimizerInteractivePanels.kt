@@ -1189,236 +1189,40 @@ fun HodSanctionLetterDialog(
   onDismiss: () -> Unit
 ) {
   val context = LocalContext.current
-  val neu = LocalNeumorphicColors.current
-
-  val letterText = remember(rec.id) {
-    HodSanctionLetterGenerator.generateOfficialApplicationAndHandover(
-      rec = rec,
-      officerName = HodProfileSettingsStore.getOfficerName(context),
-      designation = HodProfileSettingsStore.getDesignation(context),
-      department = HodProfileSettingsStore.getDepartment(context),
-      college = HodProfileSettingsStore.getCollege(context),
-      ifhrmsId = HodProfileSettingsStore.getIfhrmsId(context)
+  val initialRequest = remember(rec.id) {
+    val officerName = HodProfileSettingsStore.getOfficerName(context)
+    val designation = HodProfileSettingsStore.getDesignation(context)
+    val department = HodProfileSettingsStore.getDepartment(context)
+    val college = HodProfileSettingsStore.getCollege(context)
+    val ifhrmsId = HodProfileSettingsStore.getIfhrmsId(context)
+    val joinDate = com.example.domain.JoiningReportAndShareGenerator.computeDefaultJoiningDateIso(rec.endDateIso)
+    com.example.domain.OfficialDocumentRequest(
+      mode = com.example.domain.OfficialDocumentMode.FORMAL_LEAVE_APPLICATION,
+      officerName = officerName,
+      designation = designation,
+      department = department,
+      institution = college,
+      ifhrmsId = ifhrmsId,
+      leaveTitle = rec.title,
+      leaveCategoryLabel = rec.creditMixSummary,
+      startDateIso = rec.startDateIso,
+      endDateIso = rec.endDateIso,
+      totalDaysCount = "${rec.totalDaysOff} Days (${rec.tnRuleComplianceCheck})",
+      creditBreakdownSummary = rec.creditMixSummary,
+      relievingOfficerName = "Duty Assistant / Associate Professor ($department)",
+      joiningDateIso = joinDate,
+      joiningSession = "FN",
+      clinicalWardNote = rec.whyOptimalForHod
     )
   }
 
-  Dialog(
-    onDismissRequest = onDismiss,
-    properties = DialogProperties(usePlatformDefaultWidth = false)
-  ) {
-    Box(
-      modifier = Modifier
-        .fillMaxWidth()
-        .padding(horizontal = 16.dp, vertical = 24.dp)
-        .neumorphicExtruded(
-          shape = IosSharpCardShape,
-          elevation = 8.dp,
-          blurRadius = 16.dp,
-          accentTint = neu.primaryAccent,
-          accentTintAlpha = 0.04f,
-          borderAlpha = 0.35f,
-          neu = neu
-        )
-        .padding(16.dp)
-        .testTag("hod_sanction_letter_dialog")
-    ) {
-      Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-      ) {
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically
-        ) {
-          Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.weight(1f)
-          ) {
-            Icon(
-              imageVector = Icons.Default.Description,
-              contentDescription = null,
-              tint = neu.primaryAccent,
-              modifier = Modifier.size(20.dp)
-            )
-            Column(modifier = Modifier.weight(1f)) {
-              Text(
-                text = "TN Govt Sanction Application & Handover",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.ExtraBold,
-                color = neu.textPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-              )
-              Text(
-                text = "${rec.title} • ${rec.totalDaysOff}d Off",
-                style = MaterialTheme.typography.labelSmall,
-                color = neu.textSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-              )
-            }
-          }
-          IconButton(onClick = onDismiss) {
-            Icon(
-              imageVector = Icons.Default.Close,
-              contentDescription = "Close sanction letter dialog",
-              tint = neu.textSecondary
-            )
-          }
-        }
-
-        HorizontalDivider(color = neu.hairlineDivider)
-
-        Box(
-          modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 220.dp, max = 420.dp)
-            .neumorphicInset(
-              shape = IosSharpWellShape,
-              depth = 2.5.dp,
-              blurRadius = 5.dp,
-              neu = neu
-            )
-            .verticalScroll(rememberScrollState())
-            .padding(12.dp)
-        ) {
-          Text(
-            text = letterText,
-            fontFamily = JetBrainsMonoFontFamily,
-            fontSize = 11.sp,
-            lineHeight = 16.sp,
-            color = neu.textPrimary
-          )
-        }
-
-        val actions = LocalFunctionalActionColors.current
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-          OutlinedButton(
-            onClick = {
-              val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-              clipboard.setPrimaryClip(ClipData.newPlainText("TN Leave Sanction Letter", letterText))
-              Toast.makeText(context, "Copied official TN Govt leave application!", Toast.LENGTH_SHORT).show()
-            },
-            shape = IosSharpButtonShape,
-            border = androidx.compose.foundation.BorderStroke(1.2.dp, actions.shareHandover),
-            modifier = Modifier
-              .weight(1f)
-              .testTag("copy_sanction_letter_btn")
-          ) {
-            Icon(
-              imageVector = Icons.Default.ContentCopy,
-              contentDescription = null,
-              tint = actions.shareHandover,
-              modifier = Modifier.size(16.dp)
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text("Copy Letter", color = actions.shareHandover, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-          }
-
-          Button(
-            onClick = {
-              val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                type = "text/plain"
-                putExtra(Intent.EXTRA_SUBJECT, "Leave Application: ${rec.title}")
-                putExtra(Intent.EXTRA_TEXT, letterText)
-              }
-              context.startActivity(Intent.createChooser(sendIntent, "Share Leave Application"))
-            },
-            shape = IosSharpButtonShape,
-            colors = ButtonDefaults.buttonColors(containerColor = actions.shareHandover),
-            modifier = Modifier
-              .weight(1f)
-              .testTag("share_sanction_letter_btn")
-          ) {
-            Icon(
-              imageVector = Icons.Default.Share,
-              contentDescription = null,
-              tint = Color.White,
-              modifier = Modifier.size(16.dp)
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text("Share Memo", fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, softWrap = false)
-          }
-        }
-
-        // 1-Tap Device Calendar Sync & WhatsApp Handover Row
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-          Button(
-            onClick = {
-              val res = com.example.domain.CalendarAndHandoverBridge.openDeviceCalendarInsert(
-                context = context,
-                title = "Leave: ${rec.title} (${rec.creditMixSummary})",
-                startDateIso = rec.startDateIso,
-                endDateIso = rec.endDateIso,
-                description = "${rec.totalDaysOff} days off • ${rec.tnRuleComplianceCheck}",
-                location = HodProfileSettingsStore.getCollege(context)
-              )
-              Toast.makeText(
-                context,
-                res.exceptionOrNull()?.message ?: "Opening Calendar event composer…",
-                Toast.LENGTH_SHORT
-              ).show()
-            },
-            shape = IosSharpButtonShape,
-            colors = ButtonDefaults.buttonColors(containerColor = actions.exportDocs),
-            modifier = Modifier
-              .weight(1f)
-              .testTag("sanction_add_to_calendar_btn")
-          ) {
-            Icon(
-              imageVector = Icons.Default.CalendarMonth,
-              contentDescription = null,
-              tint = Color.White,
-              modifier = Modifier.size(16.dp)
-            )
-            Spacer(modifier = Modifier.width(5.dp))
-            Text("Add Calendar", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-          }
-
-          Button(
-            onClick = {
-              val handoverText = com.example.domain.JoiningReportAndShareGenerator.generateClinicalHandoverMessage(
-                officerName = HodProfileSettingsStore.getOfficerName(context),
-                designation = HodProfileSettingsStore.getDesignation(context),
-                department = HodProfileSettingsStore.getDepartment(context),
-                institution = HodProfileSettingsStore.getCollege(context),
-                leaveLabel = "${rec.title} (${rec.creditMixSummary})",
-                startDateIso = rec.startDateIso,
-                endDateIso = rec.endDateIso
-              )
-              com.example.domain.CalendarAndHandoverBridge.shareClinicalHandover(
-                context = context,
-                message = handoverText,
-                preferWhatsApp = true
-              )
-            },
-            shape = IosSharpButtonShape,
-            colors = ButtonDefaults.buttonColors(containerColor = actions.shareHandover),
-            modifier = Modifier
-              .weight(1f)
-              .testTag("sanction_whatsapp_handover_btn")
-          ) {
-            Icon(
-              imageVector = Icons.Default.Share,
-              contentDescription = null,
-              tint = Color.White,
-              modifier = Modifier.size(16.dp)
-            )
-            Spacer(modifier = Modifier.width(5.dp))
-            Text("WhatsApp Handover", color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-          }
-        }
-      }
+  OfficialLeaveDocumentStudioDialog(
+    initialRequest = initialRequest,
+    onDismiss = onDismiss,
+    onShowFeedback = { msg ->
+      Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
     }
-  }
+  )
 }
 
 private fun formatCleanPortfolioDouble(value: Double): String {

@@ -112,11 +112,14 @@ fun OverviewTabScreen(
   onClearLapsedCol: (com.example.domain.ColExpiryItem) -> Unit = {},
   onClearAllLapsedCols: (List<com.example.domain.ColExpiryItem>) -> Unit = {},
   onRestoreArchivedLapsedCols: () -> Unit = {},
-  isClearingLapsedCols: Boolean = false
+  isClearingLapsedCols: Boolean = false,
+  dutyShifts: List<com.example.data.DutyShift> = emptyList()
 ) {
   val context = LocalContext.current
   val summary = state.yearSummary
   var activeSubTab by remember { mutableStateOf(0) }
+  var showCrossYearPongalDialog by remember { mutableStateOf(false) }
+  var activeOfficialDocRequest by remember { mutableStateOf<com.example.domain.OfficialDocumentRequest?>(null) }
 
   val overviewSubTabs = remember(summary.year, state.colGhAuditYear.availableUnusedGhCount) {
     listOf(
@@ -329,6 +332,18 @@ fun OverviewTabScreen(
           }
         }
       }
+    }
+
+    // Smart 1-Card "Today & Next Action" 3D Neumorphic Command Deck (Auto-Hides Empty Alerts)
+    item {
+      SmartTodayCommandDeckCard(
+        state = state,
+        dutyShifts = dutyShifts,
+        expiryWatchdog = expiryWatchdog,
+        onOpenCrossYearPlanner = { showCrossYearPongalDialog = true },
+        onOpenOfficialDocStudio = { req -> activeOfficialDocRequest = req },
+        onNavigateToOptimizer = { onNavigateToTab(3) }
+      )
     }
 
     // Clinical Watchdog: COL 6-Month Expiry, CL/RL Year-End Burn-Down, Pending Paperwork & GH Duty Capture
@@ -866,6 +881,31 @@ fun OverviewTabScreen(
         }
       }
     }
+  }
+
+  if (showCrossYearPongalDialog) {
+    CrossYearPongalBridgeDialog(
+      state = state,
+      onDismiss = { showCrossYearPongalDialog = false },
+      onApplyBridge = { bridge ->
+        onApplyBridge(bridge)
+        onShowStatusBanner("Applied Cross-Year Bridge '${bridge.title}' (${bridge.recommendedMix}) to Ledger!")
+      },
+      onOpenOfficialDocForScenario = { scenario ->
+        activeOfficialDocRequest = com.example.domain.OfficialLeaveDocumentEngine.fromCrossYearScenario(
+          context = context,
+          scenario = scenario
+        )
+      }
+    )
+  }
+
+  activeOfficialDocRequest?.let { req ->
+    OfficialLeaveDocumentStudioDialog(
+      initialRequest = req,
+      onDismiss = { activeOfficialDocRequest = null },
+      onShowFeedback = onShowStatusBanner
+    )
   }
 }
 
@@ -1726,10 +1766,12 @@ fun OptimizerTabScreen(
   onClearSteeringOverrides: () -> Unit = {},
   onRecalibrateStrategy: (isGeminiActive: Boolean, focusGoal: String) -> Unit = { _, _ -> }
 ) {
+  val context = LocalContext.current
   val neu = LocalNeumorphicColors.current
   var startInput by remember { mutableStateOf("2026-12-24") }
   var endInput by remember { mutableStateOf("2027-01-01") }
   var activeSubTab by remember { mutableStateOf(0) }
+  var optimizerOfficialDocReq by remember { mutableStateOf<com.example.domain.OfficialDocumentRequest?>(null) }
 
   androidx.compose.runtime.LaunchedEffect(deepLinkGoalHint) {
     if (!deepLinkGoalHint.isNullOrBlank()) {
@@ -1796,6 +1838,24 @@ fun OptimizerTabScreen(
 
     when (activeSubTab) {
       0 -> {
+        // Cross-Year Dec 2026 -> Jan 2027 Pongal Split-Quota Bridge Planner
+        item {
+          CrossYearPongalBridgeStudioSection(
+            state = state,
+            weekendPolicy = optimizerConstraints.effectiveWeekendPolicy(),
+            onApplyBridge = { bridge ->
+              onApplyBridge(bridge)
+              onShowStatusBanner("Applied Cross-Year Bridge '${bridge.title}' (${bridge.recommendedMix}) to Ledger!")
+            },
+            onOpenOfficialDocForScenario = { scenario ->
+              optimizerOfficialDocReq = com.example.domain.OfficialLeaveDocumentEngine.fromCrossYearScenario(
+                context = context,
+                scenario = scenario
+              )
+            }
+          )
+        }
+
         // Quick-Launch Squircle Banner to Open the Material 3 Visual DateRangePicker
         item {
           Box(
@@ -2492,6 +2552,14 @@ fun OptimizerTabScreen(
     item {
       Spacer(modifier = Modifier.height(84.dp))
     }
+  }
+
+  optimizerOfficialDocReq?.let { req ->
+    OfficialLeaveDocumentStudioDialog(
+      initialRequest = req,
+      onDismiss = { optimizerOfficialDocReq = null },
+      onShowFeedback = onShowStatusBanner
+    )
   }
 }
 

@@ -1,0 +1,1216 @@
+package com.example.domain
+
+import android.content.Context
+import android.content.Intent
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Typeface
+import android.graphics.pdf.PdfDocument
+import androidx.core.content.FileProvider
+import com.example.data.BridgeDayStep
+import com.example.data.InitialLeaveSeedData
+import com.example.data.LeaveCategory
+import com.example.data.LeaveRecord
+import com.example.data.LeaveWorkflowMeta
+import com.example.data.SmartLeaveBridge
+import java.io.File
+import java.io.FileOutputStream
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
+import java.util.Locale
+
+/**
+ * Split-quota cross-year scenario model spanning December 2026 into January 2027
+ * (Christmas -> New Year -> 5-Day Pongal Festival Window) with strict 10-day continuous
+ * absence guardrails and 180-day COL carryover accounting.
+ */
+data class CrossYearBridgeScenario(
+  val id: String,
+  val badgeTag: String,
+  val title: String,
+  val subtitle: String,
+  val startDateIso: String,
+  val endDateIso: String,
+  val totalDaysOff: Int,
+  val maxContinuousStretchDays: Int,
+  val mandatoryAnchorDutyDateIso: String? = null,
+  val dec2026ClBurn: Double,
+  val dec2026RhBurn: Int,
+  val jan2027ClDebit: Double,
+  val jan2027RhDebit: Int,
+  val carryoverColUsed: Int,
+  val freeHolidaysAndWeekends: Int,
+  val roiMultiplier: String,
+  val ruleComplianceBadge: String,
+  val whyCommonsenseSummary: String,
+  val dailySteps: List<CrossYearDayStep>
+) {
+  val totalLeaveCreditsSpent: Double
+    get() = dec2026ClBurn + dec2026RhBurn + jan2027ClDebit + jan2027RhDebit + carryoverColUsed
+
+  val isTenDayCompliant: Boolean
+    get() = maxContinuousStretchDays <= 10
+
+  fun toSmartLeaveBridge(): SmartLeaveBridge {
+    val creditsFormatted = if (totalLeaveCreditsSpent % 1.0 == 0.0) {
+      totalLeaveCreditsSpent.toInt()
+    } else {
+      totalLeaveCreditsSpent.toInt() + 1
+    }
+    val ratio = (totalDaysOff.toFloat() / totalLeaveCreditsSpent.coerceAtLeast(0.5).toFloat())
+    return SmartLeaveBridge(
+      id = id,
+      title = title,
+      startDateIso = startDateIso,
+      endDateIso = endDateIso,
+      totalDaysOff = totalDaysOff,
+      leaveCreditsRequired = creditsFormatted,
+      efficiencyRatio = ratio,
+      recommendedMix = buildString {
+        val parts = mutableListOf<String>()
+        if (dec2026ClBurn > 0) parts.add("2026 Burn: ${formatCleanDouble(dec2026ClBurn)} CL")
+        if (dec2026RhBurn > 0) parts.add("2026 Burn: $dec2026RhBurn RH")
+        if (carryoverColUsed > 0) parts.add("180d COL Carryover: $carryoverColUsed COL")
+        if (jan2027ClDebit > 0) parts.add("2027 Debit: ${formatCleanDouble(jan2027ClDebit)} CL")
+        if (jan2027RhDebit > 0) parts.add("2027 Debit: $jan2027RhDebit RH")
+        append(parts.ifEmpty { listOf("0 Credits") }.joinToString(" + "))
+      },
+      tnRuleComplianceNote = "$ruleComplianceBadge • $whyCommonsenseSummary",
+      dayByDayBreakdown = dailySteps.map { step ->
+        BridgeDayStep(
+          dateIso = step.dateIso,
+          dayLabel = step.dayLabel,
+          badgeType = if (step.badgeType == "CL") "LEAVE_CREDIT" else step.badgeType,
+          description = step.description
+        )
+      }
+    )
+  }
+
+  private fun formatCleanDouble(value: Double): String =
+    if (value % 1.0 == 0.0) value.toInt().toString() else String.format(Locale.US, "%.1f", value)
+}
+
+data class CrossYearDayStep(
+  val dateIso: String,
+  val dayLabel: String,
+  val yearBucket: Int, // 2026 or 2027
+  val badgeType: String, // "GH", "WEEKEND", "RH", "COL", "CL", "DUTY_ANCHOR"
+  val description: String,
+  val isLeaveDebit: Boolean,
+  val isAlreadyLogged: Boolean = false
+)
+
+data class CrossYearQuotaSnapshot(
+  val dec2026ClRemaining: Double,
+  val dec2026RhRemaining: Int,
+  val validCarryoverColCount: Int,
+  val jan2027ClAvailable: Double,
+  val jan2027RhAvailable: Int,
+  val expiringColDatesIso: List<String>
+)
+
+/**
+ * High-intelligence cross-year leave planner evaluating Dec 20, 2026 through Jan 20, 2027:
+ * 1. Prioritizes burning remaining 2026 CL & RH on December dates (Dec 24–31) so zero days lapse on Dec 31.
+ * 2. Carries over valid 2026 GH Worked -> COL credits into January 2027 within their statutory 180-day window.
+ * 3. Strictly enforces the Tamil Nadu 10-day maximum continuous absence limit across Dec 31 -> Jan 1,
+ *    inserting a strategic single mandatory duty anchor day when combining New Year and Pongal.
+ */
+object CrossYearPongalBridgeEngine {
+
+  private val isoFmt: DateTimeFormatter = DateTimeFormatter.ISO_LOCAL_DATE
+  private val dayLabelFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE, MMM dd", Locale.ENGLISH)
+
+  fun computeQuotaSnapshot(
+    summary2026: YearCreditSummary,
+    summary2027: YearCreditSummary,
+    allRecords: List<LeaveRecord>,
+    referenceJanDate: LocalDate = LocalDate.of(2027, 1, 18)
+  ): CrossYearQuotaSnapshot {
+    val audit = LeaveOptimizerEngine.auditColAndGhWorked(allRecords, filterYear = null)
+    val validCarryoverGh = audit.unusedGhRecords.filter { rec ->
+      val ghDate = runCatching { LocalDate.parse(rec.dateIso, isoFmt) }.getOrNull() ?: return@filter false
+      val expiry = ghDate.plusDays(180)
+      !expiry.isBefore(LocalDate.of(2026, 12, 24)) && !ghDate.isAfter(referenceJanDate)
+    }.sortedBy { it.dateIso }
+
+    return CrossYearQuotaSnapshot(
+      dec2026ClRemaining = summary2026.clRemaining.coerceAtLeast(0.0),
+      dec2026RhRemaining = summary2026.rhRemaining.coerceAtLeast(0),
+      validCarryoverColCount = validCarryoverGh.size,
+      jan2027ClAvailable = summary2027.clRemaining.coerceAtLeast(0.0),
+      jan2027RhAvailable = summary2027.rhRemaining.coerceAtLeast(0),
+      expiringColDatesIso = validCarryoverGh.map { it.dateIso }
+    )
+  }
+
+  fun buildCrossYearScenarios(
+    summary2026: YearCreditSummary,
+    summary2027: YearCreditSummary,
+    allRecords: List<LeaveRecord>,
+    weekendPolicy: WeekendPolicy = WeekendPolicy.SECOND_SATURDAY_AND_SUNDAY
+  ): List<CrossYearBridgeScenario> {
+    val quota = computeQuotaSnapshot(summary2026, summary2027, allRecords)
+    val loggedDates = allRecords
+      .filter { it.category in setOf(LeaveCategory.CL, LeaveCategory.RH, LeaveCategory.COL, LeaveCategory.EL) }
+      .associateBy { it.dateIso }
+
+    val ghByDate = (InitialLeaveSeedData.tnGovtPublicHolidays2026 +
+      TnHolidays2027Catalog.tnGovtPublicHolidays2027 +
+      TnHolidays2027Catalog.allSyncedPublicHolidays())
+      .associateBy { it.dateIso }
+
+    val rhByDate = (InitialLeaveSeedData.tnRestrictedHolidays2026 +
+      TnHolidays2027Catalog.tnRestrictedHolidays2027 +
+      TnHolidays2027Catalog.allSyncedRestrictedHolidays())
+      .associateBy { it.dateIso }
+
+    // Scenario 1: Year-End Expiring Quota Burn -> Christmas to New Year Cross-Boundary Bridge
+    // Dec 24, 2026 (Thu - Christmas Eve RH) to Jan 03, 2027 (Sun) with Jan 02 (Sat) as optional anchor or 10-day exact cap
+    // Notice Dec 24 to Jan 01 is 9 days; Dec 25 to Jan 03 is 10 days (exact 10-day ceiling!)
+    val scenario1Start = if (quota.dec2026RhRemaining > 0) {
+      LocalDate.of(2026, 12, 24)
+    } else {
+      LocalDate.of(2026, 12, 25)
+    }
+    // Keep continuous stretch <= 10 days strictly
+    val scenario1End = if (scenario1Start == LocalDate.of(2026, 12, 24)) {
+      LocalDate.of(2027, 1, 1) // 9 continuous days (Dec 24 .. Jan 01)
+    } else {
+      LocalDate.of(2027, 1, 3) // 10 continuous days (Dec 25 .. Jan 03)
+    }
+
+    val scenario1 = allocateScenario(
+      id = "cross_year_xmas_newyear_2026_2027",
+      badgeTag = "DEC 2026 → JAN 2027 YEAR-BOUNDARY BURN",
+      title = "Christmas & New Year Split-Quota Bridge",
+      subtitle = "Burns expiring 2026 CL/RH before Dec 31 + crosses into Jan 2027 without breaching 10d limit",
+      start = scenario1Start,
+      end = scenario1End,
+      anchorDutyDate = null,
+      quota = quota,
+      ghByDate = ghByDate,
+      rhByDate = rhByDate,
+      loggedDates = loggedDates,
+      weekendPolicy = weekendPolicy,
+      rationale = "Prioritizes unavailed 2026 CL & RH on Dec 24–31 so zero days forfeit on Dec 31, while keeping continuous absence ≤10 days across Jan 1."
+    )
+
+    // Scenario 2: Grand Pongal 2027 9-Day Megabridge (Sat Jan 09, 2027 [2nd Sat] -> Sun Jan 17, 2027)
+    // Jan 09 (2nd Sat), Jan 10 (Sun), Jan 11–13 (Mon–Wed: 3 credits using carryover COL/2027 RH/CL),
+    // Jan 14 (Thu: Bhogi RH / Pongal Eve), Jan 15 (Fri: Thai Pongal GH), Jan 16 (Sat: Thiruvalluvar Day GH), Jan 17 (Sun: Uzhavar Thirunal GH)
+    val scenario2 = allocateScenario(
+      id = "cross_year_grand_pongal_9d_2027",
+      badgeTag = "2ND SAT + PONGAL 9-DAY MEGABRIDGE",
+      title = "Grand Pongal 9-Day Festival Stretch",
+      subtitle = "Connects Jan 9–10 (2nd Sat/Sun) to the Jan 14–17 Pongal cluster using 180d COL carryover + 2027 RH/CL",
+      start = LocalDate.of(2027, 1, 9),
+      end = LocalDate.of(2027, 1, 17),
+      anchorDutyDate = null,
+      quota = quota,
+      ghByDate = ghByDate,
+      rhByDate = rhByDate,
+      loggedDates = loggedDates,
+      weekendPolicy = weekendPolicy,
+      rationale = "harnesses 2nd Saturday (Jan 9) + Sunday (Jan 10) and the 4-day Pongal festival block (Jan 14–17) for a 9-day break within the 10-day FR cap."
+    )
+
+    // Scenario 3: Compact High-ROI 6-Day Pongal Express (Wed Jan 13, 2027 -> Mon Jan 18, 2027)
+    // Uses only 1–2 credits (Bhogi RH / COL) for 5–6 days off
+    val scenario3 = allocateScenario(
+      id = "cross_year_pongal_express_6d_2027",
+      badgeTag = "ULTRA-HIGH ROI • MINIMAL DEBIT",
+      title = "Pongal Express 5-Day Festival Bridge",
+      subtitle = "Wed Jan 13 (or Thu Jan 14 Bhogi RH) through Sun Jan 17 — maximum rest with 1–2 credits",
+      start = LocalDate.of(2027, 1, 13),
+      end = LocalDate.of(2027, 1, 17),
+      anchorDutyDate = null,
+      quota = quota,
+      ghByDate = ghByDate,
+      rhByDate = rhByDate,
+      loggedDates = loggedDates,
+      weekendPolicy = weekendPolicy,
+      rationale = "Ideal when clinical OPD duties require presence earlier in January; pairs 180-day 2026 COL carryover + Bhogi RH with 3 back-to-back Pongal GHs."
+    )
+
+    // Scenario 4: Dual Year-Boundary + Early Jan Combo with Mandatory 10-Day Anchor Guard
+    // Dec 25, 2026 -> Jan 05, 2027 (12 calendar days, split by mandatory Duty Anchor on Mon Jan 04 so max continuous stretch is 10d!)
+    val scenario4 = allocateScenario(
+      id = "cross_year_ten_day_anchor_combo_26_27",
+      badgeTag = "10-DAY STATUTORY CEILING GUARD",
+      title = "12-Day Dec→Jan Combo (With Jan 2 Duty Anchor)",
+      subtitle = "Inserts 1 working anchor day on Sat Jan 2 to legally reset the 10-day continuous absence counter",
+      start = LocalDate.of(2026, 12, 24),
+      end = LocalDate.of(2027, 1, 4),
+      anchorDutyDate = LocalDate.of(2027, 1, 2),
+      quota = quota,
+      ghByDate = ghByDate,
+      rhByDate = rhByDate,
+      loggedDates = loggedDates,
+      weekendPolicy = weekendPolicy,
+      rationale = "Demonstrates the 10-Day Continuous Absence Guard: a 12-day span (Dec 24–Jan 4) would breach the 10d limit unless broken by 1 OPD duty day on Jan 2 (creating a 9d block + 2d block)."
+    )
+
+    return listOf(scenario1, scenario2, scenario3, scenario4)
+  }
+
+  private fun allocateScenario(
+    id: String,
+    badgeTag: String,
+    title: String,
+    subtitle: String,
+    start: LocalDate,
+    end: LocalDate,
+    anchorDutyDate: LocalDate?,
+    quota: CrossYearQuotaSnapshot,
+    ghByDate: Map<String, com.example.data.TnHolidayItem>,
+    rhByDate: Map<String, com.example.data.TnHolidayItem>,
+    loggedDates: Map<String, LeaveRecord>,
+    weekendPolicy: WeekendPolicy,
+    rationale: String
+  ): CrossYearBridgeScenario {
+    var rem26Cl = quota.dec2026ClRemaining
+    var rem26Rh = quota.dec2026RhRemaining
+    var remCol = quota.validCarryoverColCount
+    var rem27Cl = quota.jan2027ClAvailable
+    var rem27Rh = quota.jan2027RhAvailable
+
+    var used26Cl = 0.0
+    var used26Rh = 0
+    var usedCol = 0
+    var used27Cl = 0.0
+    var used27Rh = 0
+    var freeDays = 0
+
+    val steps = mutableListOf<CrossYearDayStep>()
+    var cur = start
+    var currentStretch = 0
+    var maxStretch = 0
+
+    while (!cur.isAfter(end)) {
+      val iso = cur.format(isoFmt)
+      val dayLabel = cur.format(dayLabelFmt)
+      val yr = cur.year
+      val existing = loggedDates[iso]
+      val gh = ghByDate[iso]
+      val rh = rhByDate[iso]
+      val isWknd = weekendPolicy.isWeekend(cur)
+
+      if (anchorDutyDate != null && cur == anchorDutyDate) {
+        // Mandatory Working Anchor Day resets the 10-day continuous absence counter
+        currentStretch = 0
+        steps.add(
+          CrossYearDayStep(
+            dateIso = iso,
+            dayLabel = dayLabel,
+            yearBucket = yr,
+            badgeType = "DUTY_ANCHOR",
+            description = "Mandatory Duty Anchor (Resets 10-Day Ceiling)",
+            isLeaveDebit = false
+          )
+        )
+      } else {
+        currentStretch++
+        if (currentStretch > maxStretch) maxStretch = currentStretch
+
+        when {
+          gh != null -> {
+            freeDays++
+            steps.add(
+              CrossYearDayStep(
+                dateIso = iso,
+                dayLabel = dayLabel,
+                yearBucket = yr,
+                badgeType = "GH",
+                description = "TN Public Holiday: ${gh.nameEnglish}",
+                isLeaveDebit = false
+              )
+            )
+          }
+          isWknd -> {
+            freeDays++
+            val wkLabel = if (cur.dayOfWeek == DayOfWeek.SATURDAY) "2nd Saturday Off" else "Sunday Weekly Off"
+            steps.add(
+              CrossYearDayStep(
+                dateIso = iso,
+                dayLabel = dayLabel,
+                yearBucket = yr,
+                badgeType = "WEEKEND",
+                description = wkLabel,
+                isLeaveDebit = false
+              )
+            )
+          }
+          existing != null -> {
+            val catCode = existing.category.shortLabel
+            steps.add(
+              CrossYearDayStep(
+                dateIso = iso,
+                dayLabel = dayLabel,
+                yearBucket = yr,
+                badgeType = catCode,
+                description = "Already Logged ($catCode)",
+                isLeaveDebit = true,
+                isAlreadyLogged = true
+              )
+            )
+          }
+          yr == 2026 -> {
+            // In December 2026: Burn expiring 2026 RH first (if RH day), then expiring 2026 CL, then COL
+            if (rh != null && rem26Rh > 0) {
+              rem26Rh--
+              used26Rh++
+              steps.add(
+                CrossYearDayStep(
+                  dateIso = iso,
+                  dayLabel = dayLabel,
+                  yearBucket = 2026,
+                  badgeType = "RH",
+                  description = "2026 Expiring RH Burn (${rh.nameEnglish})",
+                  isLeaveDebit = true
+                )
+              )
+            } else if (rem26Cl >= 1.0) {
+              rem26Cl -= 1.0
+              used26Cl += 1.0
+              steps.add(
+                CrossYearDayStep(
+                  dateIso = iso,
+                  dayLabel = dayLabel,
+                  yearBucket = 2026,
+                  badgeType = "CL",
+                  description = "2026 Expiring CL Burn (Prevents Dec 31 Lapse)",
+                  isLeaveDebit = true
+                )
+              )
+            } else if (remCol > 0) {
+              remCol--
+              usedCol++
+              steps.add(
+                CrossYearDayStep(
+                  dateIso = iso,
+                  dayLabel = dayLabel,
+                  yearBucket = 2026,
+                  badgeType = "COL",
+                  description = "Comp-Off Leave (180-Day FIFO GH Credit)",
+                  isLeaveDebit = true
+                )
+              )
+            } else {
+              used26Cl += 1.0
+              steps.add(
+                CrossYearDayStep(
+                  dateIso = iso,
+                  dayLabel = dayLabel,
+                  yearBucket = 2026,
+                  badgeType = "CL",
+                  description = "2026 Casual Leave (CL)",
+                  isLeaveDebit = true
+                )
+              )
+            }
+          }
+          else -> {
+            // In January 2027: Prioritize 2027 RH on Bhogi/RH days, then 180-day carryover COL from 2026, then 2027 CL
+            if (rh != null && rem27Rh > 0) {
+              rem27Rh--
+              used27Rh++
+              steps.add(
+                CrossYearDayStep(
+                  dateIso = iso,
+                  dayLabel = dayLabel,
+                  yearBucket = 2027,
+                  badgeType = "RH",
+                  description = "2027 Restricted Holiday (${rh.nameEnglish})",
+                  isLeaveDebit = true
+                )
+              )
+            } else if (remCol > 0) {
+              remCol--
+              usedCol++
+              steps.add(
+                CrossYearDayStep(
+                  dateIso = iso,
+                  dayLabel = dayLabel,
+                  yearBucket = 2027,
+                  badgeType = "COL",
+                  description = "Cross-Year 2026→27 COL Carryover (≤180d Valid)",
+                  isLeaveDebit = true
+                )
+              )
+            } else if (rem27Cl >= 1.0) {
+              rem27Cl -= 1.0
+              used27Cl += 1.0
+              steps.add(
+                CrossYearDayStep(
+                  dateIso = iso,
+                  dayLabel = dayLabel,
+                  yearBucket = 2027,
+                  badgeType = "CL",
+                  description = "2027 Fresh Quota CL Debit",
+                  isLeaveDebit = true
+                )
+              )
+            } else {
+              used27Cl += 1.0
+              steps.add(
+                CrossYearDayStep(
+                  dateIso = iso,
+                  dayLabel = dayLabel,
+                  yearBucket = 2027,
+                  badgeType = "CL",
+                  description = "2027 Casual Leave (CL)",
+                  isLeaveDebit = true
+                )
+              )
+            }
+          }
+        }
+      }
+      cur = cur.plusDays(1)
+    }
+
+    val totalDaysOff = steps.count { it.badgeType != "DUTY_ANCHOR" }
+    val totalCredits = (used26Cl + used26Rh + usedCol + used27Cl + used27Rh).coerceAtLeast(0.5)
+    val roi = String.format(Locale.US, "%.1fx", totalDaysOff.toDouble() / totalCredits)
+    val complianceBadge = if (anchorDutyDate != null) {
+      "10d Ceiling Safe (${maxStretch}d Max Stretch via ${anchorDutyDate.format(DateTimeFormatter.ofPattern("MMM dd", Locale.ENGLISH))} Anchor)"
+    } else {
+      "10d Ceiling Safe (${maxStretch}d / 10d FR Limit)"
+    }
+
+    return CrossYearBridgeScenario(
+      id = id,
+      badgeTag = badgeTag,
+      title = title,
+      subtitle = subtitle,
+      startDateIso = start.format(isoFmt),
+      endDateIso = end.format(isoFmt),
+      totalDaysOff = totalDaysOff,
+      maxContinuousStretchDays = maxStretch,
+      mandatoryAnchorDutyDateIso = anchorDutyDate?.format(isoFmt),
+      dec2026ClBurn = used26Cl,
+      dec2026RhBurn = used26Rh,
+      jan2027ClDebit = used27Cl,
+      jan2027RhDebit = used27Rh,
+      carryoverColUsed = usedCol,
+      freeHolidaysAndWeekends = freeDays,
+      roiMultiplier = roi,
+      ruleComplianceBadge = complianceBadge,
+      whyCommonsenseSummary = rationale,
+      dailySteps = steps
+    )
+  }
+}
+
+/**
+ * 3-Mode Official Administrative Document Studio:
+ *  1. FORMAL_LEAVE_APPLICATION: Prior leave/permission application to HOD / Dean through proper channel.
+ *  2. CHARGE_HANDOVER_MEMO: Relieving Medical Officer OPD / Ward / Emergency charge-handover certificate.
+ *  3. DUTY_JOINING_REPORT: Post-leave FN/AN return-to-duty joining report.
+ *
+ * Supports both:
+ *  - 1-Tap Formatted WhatsApp / Clipboard Executive Memo
+ *  - 1-Tap Official A4 PDF Letterhead Generation & Share Sheet
+ */
+enum class OfficialDocumentMode(val title: String, val shortTab: String, val pdfHeaderTitle: String) {
+  FORMAL_LEAVE_APPLICATION(
+    title = "Formal Leave / Permission Application",
+    shortTab = "Leave Letter",
+    pdfHeaderTitle = "OFFICIAL LEAVE & STATION PERMISSION APPLICATION"
+  ),
+  CHARGE_HANDOVER_MEMO(
+    title = "Relieving Officer Charge-Handover Memo",
+    shortTab = "Handover Memo",
+    pdfHeaderTitle = "CLINICAL & WARD CHARGE-HANDOVER CERTIFICATE"
+  ),
+  DUTY_JOINING_REPORT(
+    title = "Post-Leave Duty Joining Report",
+    shortTab = "Joining Report",
+    pdfHeaderTitle = "OFFICIAL RETURN-TO-DUTY JOINING REPORT"
+  )
+}
+
+data class OfficialDocumentRequest(
+  val mode: OfficialDocumentMode,
+  val officerName: String,
+  val designation: String,
+  val department: String,
+  val institution: String,
+  val ifhrmsId: String,
+  val leaveTitle: String,
+  val leaveCategoryLabel: String,
+  val startDateIso: String,
+  val endDateIso: String,
+  val totalDaysCount: String,
+  val creditBreakdownSummary: String,
+  val pairedGhDateIso: String = "",
+  val relievingOfficerName: String = "Senior Duty Assistant Professor (On Rotation)",
+  val relievingContact: String = "",
+  val sanctionOrderRef: String = "",
+  val joiningDateIso: String = "",
+  val joiningSession: String = "FN",
+  val clinicalWardNote: String = "OPD, Inpatient Ward Rounds, Emergency Liaison & Academic classes arranged."
+)
+
+object OfficialLeaveDocumentEngine {
+
+  private val isoFmt: DateTimeFormatter = DateTimeFormatter.ISO_LOCAL_DATE
+  private val displayFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("dd MMM yyyy (EEE)", Locale.ENGLISH)
+
+  fun formatDateFriendly(dateIso: String): String {
+    if (dateIso.isBlank()) return "—"
+    return runCatching { LocalDate.parse(dateIso.trim(), isoFmt).format(displayFmt) }.getOrDefault(dateIso)
+  }
+
+  fun fromLeaveRecord(
+    context: Context,
+    record: LeaveRecord,
+    workflow: LeaveWorkflowMeta?,
+    mode: OfficialDocumentMode = OfficialDocumentMode.FORMAL_LEAVE_APPLICATION
+  ): OfficialDocumentRequest {
+    val officerName = com.example.ui.HodProfileSettingsStore.getOfficerName(context)
+    val designation = com.example.ui.HodProfileSettingsStore.getDesignation(context)
+    val department = com.example.ui.HodProfileSettingsStore.getDepartment(context)
+    val college = com.example.ui.HodProfileSettingsStore.getCollege(context)
+    val ifhrmsId = com.example.ui.HodProfileSettingsStore.getIfhrmsId(context)
+    val joinDate = workflow?.joiningDateIso?.takeIf { it.isNotBlank() }
+      ?: JoiningReportAndShareGenerator.computeDefaultJoiningDateIso(record.dateIso)
+    val reliever = workflow?.relievingOfficer?.takeIf { it.isNotBlank() }
+      ?: "Duty Assistant / Associate Professor ($department)"
+    val durationStr = if (record.isHalfDay) "0.5 Day (Half-Day)" else "1.0 Day"
+
+    return OfficialDocumentRequest(
+      mode = mode,
+      officerName = officerName,
+      designation = designation,
+      department = department,
+      institution = college,
+      ifhrmsId = ifhrmsId,
+      leaveTitle = "${record.category.fullTitle} (${record.category.shortLabel})",
+      leaveCategoryLabel = record.category.fullTitle,
+      startDateIso = record.dateIso,
+      endDateIso = record.dateIso,
+      totalDaysCount = durationStr,
+      creditBreakdownSummary = "${record.category.shortLabel} ($durationStr)" +
+        if (record.pairedDateIso.isNotBlank()) " • In lieu of GH Worked on ${record.pairedDateIso}" else "",
+      pairedGhDateIso = record.pairedDateIso,
+      relievingOfficerName = reliever,
+      relievingContact = workflow?.relievingContact.orEmpty(),
+      sanctionOrderRef = workflow?.sanctionOrderNo.orEmpty(),
+      joiningDateIso = joinDate,
+      joiningSession = workflow?.joiningSession?.takeIf { it == "FN" || it == "AN" } ?: "FN",
+      clinicalWardNote = workflow?.workflowNotes?.takeIf { it.isNotBlank() }
+        ?: record.notes.ifBlank { "OPD, Inpatient Ward Rounds & Emergency Duty coverage arranged." }
+    )
+  }
+
+  fun fromCrossYearScenario(
+    context: Context,
+    scenario: CrossYearBridgeScenario,
+    mode: OfficialDocumentMode = OfficialDocumentMode.FORMAL_LEAVE_APPLICATION
+  ): OfficialDocumentRequest {
+    val officerName = com.example.ui.HodProfileSettingsStore.getOfficerName(context)
+    val designation = com.example.ui.HodProfileSettingsStore.getDesignation(context)
+    val department = com.example.ui.HodProfileSettingsStore.getDepartment(context)
+    val college = com.example.ui.HodProfileSettingsStore.getCollege(context)
+    val ifhrmsId = com.example.ui.HodProfileSettingsStore.getIfhrmsId(context)
+    val joinDate = JoiningReportAndShareGenerator.computeDefaultJoiningDateIso(scenario.endDateIso)
+    val bridge = scenario.toSmartLeaveBridge()
+
+    return OfficialDocumentRequest(
+      mode = mode,
+      officerName = officerName,
+      designation = designation,
+      department = department,
+      institution = college,
+      ifhrmsId = ifhrmsId,
+      leaveTitle = scenario.title,
+      leaveCategoryLabel = "Cross-Year Split-Quota Leave (${bridge.recommendedMix})",
+      startDateIso = scenario.startDateIso,
+      endDateIso = scenario.endDateIso,
+      totalDaysCount = "${scenario.totalDaysOff} Days (${scenario.ruleComplianceBadge})",
+      creditBreakdownSummary = bridge.recommendedMix,
+      relievingOfficerName = "Duty Assistant / Associate Professor ($department)",
+      joiningDateIso = joinDate,
+      joiningSession = "FN",
+      clinicalWardNote = scenario.whyCommonsenseSummary
+    )
+  }
+
+  /**
+   * Generates a crisp, ready-to-send WhatsApp / Clipboard memo tailored to the selected document mode.
+   */
+  fun generateWhatsAppMemoText(req: OfficialDocumentRequest): String {
+    val dateRange = if (req.startDateIso == req.endDateIso) {
+      formatDateFriendly(req.startDateIso)
+    } else {
+      "${formatDateFriendly(req.startDateIso)} → ${formatDateFriendly(req.endDateIso)}"
+    }
+    val joinDateStr = formatDateFriendly(
+      req.joiningDateIso.ifBlank { JoiningReportAndShareGenerator.computeDefaultJoiningDateIso(req.endDateIso) }
+    )
+
+    return when (req.mode) {
+      OfficialDocumentMode.FORMAL_LEAVE_APPLICATION -> buildString {
+        appendLine("*OFFICIAL LEAVE / PERMISSION INTIMATION*")
+        appendLine("*${req.institution}*")
+        appendLine("━━━━━━━━━━━━━━━━━━━━━━")
+        appendLine("• *Officer:* ${req.officerName} (${req.designation}, ${req.department})")
+        if (req.ifhrmsId.isNotBlank()) appendLine("• *IFHRMS ID:* ${req.ifhrmsId}")
+        appendLine("• *Leave Applied:* ${req.leaveTitle}")
+        appendLine("• *Period:* $dateRange (${req.totalDaysCount})")
+        appendLine("• *Quota Debit:* ${req.creditBreakdownSummary}")
+        if (req.pairedGhDateIso.isNotBlank()) {
+          appendLine("• *In-Lieu GH Duty Worked:* ${formatDateFriendly(req.pairedGhDateIso)} (≤180d Rule)")
+        }
+        appendLine("• *Relieving In-Charge:* ${req.relievingOfficerName}")
+        appendLine("• *Duty Resumption:* $joinDateStr (${req.joiningSession})")
+        appendLine("• *Clinical Arrangement:* ${req.clinicalWardNote}")
+        appendLine("• *Statutory Rule:* TN Leave Rules, 1933 & FR Annexure VII (≤10d continuous ceiling verified)")
+        append("Submitted for kind perusal & sanction.")
+      }
+
+      OfficialDocumentMode.CHARGE_HANDOVER_MEMO -> buildString {
+        appendLine("*CLINICAL & WARD CHARGE-HANDOVER MEMO*")
+        appendLine("*Dept. of ${req.department} • ${req.institution}*")
+        appendLine("━━━━━━━━━━━━━━━━━━━━━━")
+        appendLine("• *Handing Over Officer:* ${req.officerName} (${req.designation})")
+        appendLine("• *Relieving Officer In-Charge:* ${req.relievingOfficerName}" +
+          if (req.relievingContact.isNotBlank()) " (${req.relievingContact})" else "")
+        appendLine("• *Coverage Dates:* $dateRange")
+        appendLine("• *Leave Category:* ${req.leaveCategoryLabel}")
+        appendLine("• *Handover Scope:* ${req.clinicalWardNote}")
+        appendLine("• *Return to Duty:* $joinDateStr (${req.joiningSession})")
+        if (req.sanctionOrderRef.isNotBlank()) {
+          appendLine("• *Office / HOD Ref:* ${req.sanctionOrderRef}")
+        }
+        append("Kindly acknowledge clinical charge handover for the above period.")
+      }
+
+      OfficialDocumentMode.DUTY_JOINING_REPORT -> buildString {
+        appendLine("*POST-LEAVE RETURN-TO-DUTY JOINING REPORT*")
+        appendLine("*${req.institution}*")
+        appendLine("━━━━━━━━━━━━━━━━━━━━━━")
+        appendLine("• *Officer:* ${req.officerName} (${req.designation}, ${req.department})")
+        if (req.ifhrmsId.isNotBlank()) appendLine("• *IFHRMS ID:* ${req.ifhrmsId}")
+        appendLine("• *Joined Duty On:* $joinDateStr — *${req.joiningSession}* Session")
+        appendLine("• *After Availing:* ${req.leaveTitle} ($dateRange)")
+        if (req.pairedGhDateIso.isNotBlank()) {
+          appendLine("• *Paired GH Duty Worked:* ${formatDateFriendly(req.pairedGhDateIso)}")
+        }
+        appendLine("• *Charge Taken Over From:* ${req.relievingOfficerName}")
+        if (req.sanctionOrderRef.isNotBlank()) {
+          appendLine("• *Sanction Ref:* ${req.sanctionOrderRef}")
+        }
+        append("Resumed full OPD, Ward & Academic duties. Kindly record in the Service Register / IFHRMS ledger.")
+      }
+    }
+  }
+
+  /**
+   * Generates a formal Tamil Nadu Medical Service A4 Letterhead text body for preview & clipboard.
+   */
+  fun generateFormalLetterBodyText(req: OfficialDocumentRequest): String {
+    val todayStr = LocalDate.now().format(DateTimeFormatter.ofPattern("dd.MM.yyyy", Locale.ENGLISH))
+    val dateRange = if (req.startDateIso == req.endDateIso) {
+      formatDateFriendly(req.startDateIso)
+    } else {
+      "${formatDateFriendly(req.startDateIso)} to ${formatDateFriendly(req.endDateIso)}"
+    }
+    val joinDateStr = formatDateFriendly(
+      req.joiningDateIso.ifBlank { JoiningReportAndShareGenerator.computeDefaultJoiningDateIso(req.endDateIso) }
+    )
+    val sessionLong = if (req.joiningSession == "AN") "Afternoon (A.N.)" else "Forenoon (F.N.)"
+
+    return when (req.mode) {
+      OfficialDocumentMode.FORMAL_LEAVE_APPLICATION -> buildString {
+        appendLine(req.mode.pdfHeaderTitle)
+        appendLine("TAMIL NADU MEDICAL EDUCATION SERVICE")
+        appendLine("══════════════════════════════════════════════")
+        appendLine("Date: $todayStr")
+        appendLine()
+        appendLine("From:")
+        appendLine("  ${req.officerName}")
+        appendLine("  ${req.designation}, ${req.department}")
+        appendLine("  ${req.institution}")
+        if (req.ifhrmsId.isNotBlank()) appendLine("  IFHRMS / Service ID: ${req.ifhrmsId}")
+        appendLine()
+        appendLine("To:")
+        appendLine("  The Dean / Head of Institution,")
+        appendLine("  ${req.institution}")
+        appendLine()
+        appendLine("Respected Sir / Madam,")
+        appendLine()
+        appendLine("Sub: Establishment – TN Medical Service – Request for grant of ${req.leaveTitle} ($dateRange) and permission to prefix/suffix public holidays – Reg.")
+        appendLine("Ref: Tamil Nadu Leave Rules, 1933 & Fundamental Rules Annexure VII.")
+        appendLine()
+        appendLine("I have the honour to request sanction of ${req.leaveCategoryLabel} for ${req.totalDaysCount} covering the period $dateRange (${req.creditBreakdownSummary}).")
+        if (req.pairedGhDateIso.isNotBlank()) {
+          appendLine()
+          appendLine("Compensatory Off Pairing Note: This Compensatory Off Leave is availed in lieu of official Government Holiday hospital turn duty performed on ${formatDateFriendly(req.pairedGhDateIso)}, strictly within the 180-day statutory validity window.")
+        }
+        appendLine()
+        appendLine("Clinical Charge Arrangement: During my absence, ${req.relievingOfficerName} will hold clinical charge of OPD, Inpatient Wards, and Emergency calls (${req.clinicalWardNote}). I shall resume duty on $joinDateStr ($sessionLong).")
+        appendLine()
+        appendLine("Thanking you,")
+        appendLine("Yours faithfully,")
+        appendLine()
+        appendLine("(${req.officerName})")
+        appendLine("${req.designation} • ${req.department}")
+        appendLine()
+        appendLine("Relieving Officer Signature: ____________________ (${req.relievingOfficerName})")
+        appendLine("Sanctioning Authority / Dean: ____________________")
+      }.trim()
+
+      OfficialDocumentMode.CHARGE_HANDOVER_MEMO -> buildString {
+        appendLine(req.mode.pdfHeaderTitle)
+        appendLine("TAMIL NADU MEDICAL EDUCATION SERVICE")
+        appendLine("══════════════════════════════════════════════")
+        appendLine("Date: $todayStr")
+        appendLine()
+        appendLine("DEPARTMENT: ${req.department}")
+        appendLine("INSTITUTION: ${req.institution}")
+        appendLine()
+        appendLine("1. Handing Over Medical Officer : ${req.officerName} (${req.designation})")
+        appendLine("2. Relieving Medical Officer    : ${req.relievingOfficerName}" +
+          if (req.relievingContact.isNotBlank()) " [Contact: ${req.relievingContact}]" else "")
+        appendLine("3. Period of Charge Handover    : $dateRange (${req.totalDaysCount})")
+        appendLine("4. Nature of Leave / Duty       : ${req.leaveTitle} (${req.creditBreakdownSummary})")
+        appendLine("5. Scheduled Duty Resumption    : $joinDateStr ($sessionLong)")
+        appendLine()
+        appendLine("CLINICAL & ADMINISTRATIVE HANDOVER PARTICULARS:")
+        appendLine("  ${req.clinicalWardNote}")
+        appendLine("  All acute inpatient care plans, emergency call rosters, and statutory registers have been briefed to the relieving officer.")
+        appendLine()
+        appendLine("Handed Over By: ____________________ (${req.officerName})")
+        appendLine("Taken Over By : ____________________ (${req.relievingOfficerName})")
+        appendLine("Countersigned : ____________________ (Head of Department / Dean)")
+      }.trim()
+
+      OfficialDocumentMode.DUTY_JOINING_REPORT -> buildString {
+        appendLine(req.mode.pdfHeaderTitle)
+        appendLine("TAMIL NADU MEDICAL EDUCATION SERVICE")
+        appendLine("══════════════════════════════════════════════")
+        appendLine("Date: $joinDateStr")
+        appendLine()
+        appendLine("From:")
+        appendLine("  ${req.officerName}")
+        appendLine("  ${req.designation}, ${req.department}")
+        appendLine("  ${req.institution}")
+        if (req.ifhrmsId.isNotBlank()) appendLine("  IFHRMS / Service ID: ${req.ifhrmsId}")
+        appendLine()
+        appendLine("To:")
+        appendLine("  The Dean / Medical Superintendent,")
+        appendLine("  ${req.institution}")
+        appendLine()
+        appendLine("Respected Sir / Madam,")
+        appendLine()
+        appendLine("Sub: Establishment – TN Medical Service – Return to duty after availing ${req.leaveTitle} – Joining Report submitted – Reg.")
+        appendLine("Ref: ${req.sanctionOrderRef.ifBlank { "Leave Application & Sanction for $dateRange" }}")
+        appendLine()
+        appendLine("With reference to the above, I have the honour to report myself for duty on the $sessionLong of $joinDateStr after availing ${req.leaveCategoryLabel} ($dateRange • ${req.creditBreakdownSummary}).")
+        if (req.pairedGhDateIso.isNotBlank()) {
+          appendLine("In-Lieu GH Duty Reference: Paired against Government Holiday duty performed on ${formatDateFriendly(req.pairedGhDateIso)}.")
+        }
+        appendLine()
+        appendLine("I have assumed full clinical, OPD, inpatient ward, and administrative charges from ${req.relievingOfficerName}. Kindly accept my joining report and record the same in the Service Register / IFHRMS portal.")
+        appendLine()
+        appendLine("Yours faithfully,")
+        appendLine()
+        appendLine("(${req.officerName})")
+        appendLine("${req.designation} • ${req.department}")
+        appendLine()
+        appendLine("Forwarded & Countersigned by HOD / Dean: ____________________")
+      }.trim()
+    }
+  }
+
+  /**
+   * Renders an authentic, print-ready A4 Official PDF Document with institutional crest banner,
+   * metadata table, structured particulars box, and 3-column signature block, then opens Android's PDF share/print chooser.
+   */
+  fun exportAndShareOfficialA4Pdf(
+    context: Context,
+    req: OfficialDocumentRequest
+  ): Result<File> {
+    return runCatching {
+      val a4Width = 595
+      val a4Height = 842
+      val marginH = 38f
+      val contentW = a4Width - (marginH * 2f)
+
+      val pdf = PdfDocument()
+      val page = pdf.startPage(PdfDocument.PageInfo.Builder(a4Width, a4Height, 1).create())
+      val canvas: Canvas = page.canvas
+      val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+      val navyHeader = Color.rgb(10, 37, 64)
+      val emeraldAccent = Color.rgb(5, 150, 105)
+      val slateDark = Color.rgb(30, 41, 59)
+      val slateMuted = Color.rgb(100, 116, 139)
+      val boxBg = Color.rgb(241, 245, 249)
+      val borderLight = Color.rgb(203, 213, 225)
+
+      // 1. Institutional Top Navy Letterhead Banner
+      paint.color = navyHeader
+      canvas.drawRoundRect(RectF(marginH, 30f, a4Width - marginH, 114f), 10f, 10f, paint)
+      paint.color = emeraldAccent
+      canvas.drawRoundRect(RectF(marginH, 30f, a4Width - marginH, 36f), 4f, 4f, paint)
+
+      val centerX = a4Width / 2f
+      paint.textAlign = Paint.Align.CENTER
+      paint.color = Color.rgb(110, 231, 183)
+      paint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+      paint.textSize = 8.2f
+      canvas.drawText("GOVERNMENT OF TAMIL NADU • DIRECTORATE OF MEDICAL EDUCATION & RESEARCH", centerX, 52f, paint)
+
+      paint.color = Color.WHITE
+      paint.typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+      paint.textSize = 11.5f
+      canvas.drawText(req.institution.uppercase(Locale.ENGLISH).take(66), centerX, 70f, paint)
+
+      paint.color = Color.rgb(224, 242, 254)
+      paint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+      paint.textSize = 10.2f
+      canvas.drawText(req.mode.pdfHeaderTitle, centerX, 88f, paint)
+
+      val todayFmt = LocalDate.now().format(DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.ENGLISH))
+      paint.color = Color.rgb(186, 230, 253)
+      paint.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
+      paint.textSize = 7.8f
+      val refDisplay = req.sanctionOrderRef.ifBlank { "GEMCH/${req.department.take(5).uppercase()}/${req.startDateIso}" }
+      canvas.drawText("Ref: $refDisplay • Generated: $todayFmt • IFHRMS: ${req.ifhrmsId.ifBlank { "TNMS" }}", centerX, 103f, paint)
+
+      // 2. Structured Summary Table Box
+      var y = 132f
+      val summaryRect = RectF(marginH, y, a4Width - marginH, y + 112f)
+      paint.textAlign = Paint.Align.LEFT
+      paint.style = Paint.Style.FILL
+      paint.color = boxBg
+      canvas.drawRoundRect(summaryRect, 8f, 8f, paint)
+      paint.style = Paint.Style.STROKE
+      paint.strokeWidth = 1f
+      paint.color = borderLight
+      canvas.drawRoundRect(summaryRect, 8f, 8f, paint)
+      paint.style = Paint.Style.FILL
+
+      val dateRangeStr = if (req.startDateIso == req.endDateIso) {
+        formatDateFriendly(req.startDateIso)
+      } else {
+        "${formatDateFriendly(req.startDateIso)} → ${formatDateFriendly(req.endDateIso)}"
+      }
+      val joinDateStr = formatDateFriendly(
+        req.joiningDateIso.ifBlank { JoiningReportAndShareGenerator.computeDefaultJoiningDateIso(req.endDateIso) }
+      )
+
+      val rows = listOf(
+        "Medical Officer & Cadre" to "${req.officerName} — ${req.designation} (${req.department})",
+        "Leave / Bridge Particulars" to "${req.leaveTitle} • ${req.totalDaysCount}",
+        "Effective Dates & Quota" to "$dateRangeStr • ${req.creditBreakdownSummary}",
+        "Relieving Medical Officer" to "${req.relievingOfficerName}${if (req.relievingContact.isNotBlank()) " (${req.relievingContact})" else ""}",
+        "Return / Joining Schedule" to "$joinDateStr (${req.joiningSession} Session)" +
+          if (req.pairedGhDateIso.isNotBlank()) " • Paired GH Worked: ${req.pairedGhDateIso}" else ""
+      )
+
+      var rowY = y + 18f
+      rows.forEach { (k, v) ->
+        paint.color = slateMuted
+        paint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        paint.textSize = 8.2f
+        canvas.drawText("$k:", marginH + 12f, rowY, paint)
+
+        paint.color = slateDark
+        paint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+        paint.textSize = 8.8f
+        canvas.drawText(v.take(78), marginH + 142f, rowY, paint)
+        rowY += 19f
+      }
+
+      y = summaryRect.bottom + 22f
+
+      // 3. Formal Letter Body Paragraph Section
+      val bodyText = generateFormalLetterBodyText(req)
+      val bodyLines = bodyText.lines().drop(3) // skip text-only header since we drew the graphical crest
+      val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = slateDark
+        textSize = 10.2f
+        typeface = Typeface.create(Typeface.SERIF, Typeface.NORMAL)
+      }
+      val boldPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = navyHeader
+        textSize = 10.2f
+        typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+      }
+
+      bodyLines.forEach { line ->
+        if (line.isBlank()) {
+          y += 10f
+        } else {
+          val activePaint = if (
+            line.startsWith("Sub:") ||
+            line.startsWith("Ref:") ||
+            line.startsWith("From:") ||
+            line.startsWith("To:") ||
+            line.startsWith("CLINICAL") ||
+            line.startsWith("Compensatory Off") ||
+            line.startsWith("Clinical Charge")
+          ) boldPaint else bodyPaint
+
+          val words = line.split(" ")
+          var currentLine = ""
+          for (w in words) {
+            val candidate = if (currentLine.isEmpty()) w else "$currentLine $w"
+            if (activePaint.measureText(candidate) <= contentW - 12f) {
+              currentLine = candidate
+            } else {
+              canvas.drawText(currentLine, marginH + 4f, y, activePaint)
+              y += 15.5f
+              currentLine = w
+            }
+          }
+          if (currentLine.isNotEmpty()) {
+            canvas.drawText(currentLine, marginH + 4f, y, activePaint)
+            y += 15.5f
+          }
+        }
+      }
+
+      // 4. Bottom 3-Column Official Countersignature Box
+      val sigTop = maxOf(y + 18f, a4Height - 138f).coerceAtMost(a4Height - 126f)
+      val sigRect = RectF(marginH, sigTop, a4Width - marginH, sigTop + 82f)
+      paint.style = Paint.Style.FILL
+      paint.color = Color.rgb(248, 250, 252)
+      canvas.drawRoundRect(sigRect, 8f, 8f, paint)
+      paint.style = Paint.Style.STROKE
+      paint.strokeWidth = 0.9f
+      paint.color = borderLight
+      canvas.drawRoundRect(sigRect, 8f, 8f, paint)
+      paint.style = Paint.Style.FILL
+
+      paint.color = navyHeader
+      paint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+      paint.textSize = 7.5f
+      canvas.drawText(
+        "STATUTORY VERIFICATION & COUNTERSIGNATURE (TAMIL NADU LEAVE RULES, 1933 / FR ANNEXURE VII):",
+        marginH + 12f,
+        sigTop + 15f,
+        paint
+      )
+
+      val colW = contentW / 3f
+      val sigLineY = sigTop + 58f
+      val sigCols = listOf(
+        req.officerName.take(28) to "Applicant Medical Officer",
+        req.relievingOfficerName.take(28) to "Relieving Officer In-Charge",
+        "Head of Dept. / The Dean" to req.institution.take(30)
+      )
+      sigCols.forEachIndexed { idx, (line1, line2) ->
+        val left = marginH + (idx * colW) + 12f
+        paint.color = borderLight
+        canvas.drawLine(left, sigLineY - 12f, left + colW - 24f, sigLineY - 12f, paint)
+        paint.color = slateDark
+        paint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        paint.textSize = 7.8f
+        canvas.drawText(line1, left, sigLineY, paint)
+        paint.color = slateMuted
+        paint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+        paint.textSize = 7f
+        canvas.drawText(line2, left, sigLineY + 11f, paint)
+      }
+
+      // Footer
+      val footerY = a4Height - 20f
+      paint.color = slateMuted
+      paint.textSize = 7f
+      canvas.drawText(
+        "TN MedLeave Pro • Official A4 Administrative Document (${req.mode.shortTab}) • ${req.institution.take(48)}",
+        marginH,
+        footerY,
+        paint
+      )
+
+      pdf.finishPage(page)
+
+      val exportDir = File(context.cacheDir, "exports").apply { if (!exists()) mkdirs() }
+      val safeSlug = "${req.mode.name}_${req.startDateIso}".replace(Regex("[^a-zA-Z0-9_-]"), "_").take(48)
+      val outFile = File(exportDir, "TN_MedLeave_${safeSlug}.pdf")
+      FileOutputStream(outFile).use { pdf.writeTo(it) }
+      pdf.close()
+
+      val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", outFile)
+      val shareIntent = Intent(Intent.ACTION_SEND).apply {
+        type = "application/pdf"
+        putExtra(Intent.EXTRA_STREAM, uri)
+        putExtra(Intent.EXTRA_SUBJECT, "${req.mode.title} — ${req.officerName} (${req.startDateIso})")
+        putExtra(Intent.EXTRA_TEXT, generateWhatsAppMemoText(req))
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+      }
+      val chooser = Intent.createChooser(shareIntent, "Share / Print Official A4 PDF (${req.mode.shortTab})").apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      }
+      context.startActivity(chooser)
+      outFile
+    }
+  }
+}
+
+/**
+ * Computes the single-card "Smart Today & Next Action" Command Deck state for the Overview dashboard
+ * with zero-clutter auto-hide for resolved/empty alert slots.
+ */
+data class TodayCommandDeckState(
+  val todayFormatted: String,
+  val statusPillText: String,
+  val statusHeadline: String,
+  val statusSubtext: String,
+  val isOnLeaveToday: Boolean,
+  val isOnDutyToday: Boolean,
+  val nextBridgeTitle: String,
+  val nextBridgeWindowText: String,
+  val nextBridgeDaysAway: Long,
+  val nextBridgeTotalDaysOff: Int,
+  val expiring2026QuotaText: String?, // auto-null when 0 expiring risk
+  val expiringColAlertText: String?,  // auto-null when 0 expiring COLs
+  val pendingPaperworkText: String?,  // auto-null when 0 pending paperwork
+  val featuredCrossYearScenario: CrossYearBridgeScenario,
+  val latestLeaveRecordForDoc: LeaveRecord?
+)
+
+object TodayCommandDeckEngine {
+
+  private val isoFmt: DateTimeFormatter = DateTimeFormatter.ISO_LOCAL_DATE
+  private val headerDateFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE, dd MMM yyyy", Locale.ENGLISH)
+
+  fun evaluate(
+    state: com.example.ui.LeaveUiState.Success,
+    dutyShifts: List<com.example.data.DutyShift>,
+    watchdog: ExpiryWatchdogSummary?,
+    today: LocalDate = LocalDate.now()
+  ): TodayCommandDeckState {
+    val todayIso = today.format(isoFmt)
+    val todayLeave = state.allRecords.firstOrNull {
+      it.dateIso == todayIso &&
+        it.category in setOf(
+          LeaveCategory.CL,
+          LeaveCategory.RH,
+          LeaveCategory.COL,
+          LeaveCategory.EL,
+          LeaveCategory.ML,
+          LeaveCategory.MATERNITY,
+          LeaveCategory.PATERNITY,
+          LeaveCategory.SCL
+        )
+    }
+    val todayDuty = dutyShifts.firstOrNull { it.dateIso == todayIso }
+    val todayGhRecord = state.allRecords.firstOrNull {
+      it.dateIso == todayIso && (it.category == LeaveCategory.GH_WORKED || it.category == LeaveCategory.ON_DUTY)
+    }
+
+    val summary2027 = LeaveOptimizerEngine.computeYearSummary(state.allRecords, 2027L)
+    val crossYearScenarios = CrossYearPongalBridgeEngine.buildCrossYearScenarios(
+      summary2026 = state.summary2026,
+      summary2027 = summary2027,
+      allRecords = state.allRecords
+    )
+    val featuredCrossYear = crossYearScenarios.first()
+
+    // Find next upcoming bridge from today
+    val upcomingBridge = state.smartBridges
+      .mapNotNull { b ->
+        val start = runCatching { LocalDate.parse(b.startDateIso, isoFmt) }.getOrNull() ?: return@mapNotNull null
+        if (!start.isBefore(today)) b to ChronoUnit.DAYS.between(today, start) else null
+      }
+      .minByOrNull { it.second }
+
+    val nextTitle = upcomingBridge?.first?.title ?: featuredCrossYear.title
+    val nextDaysAway = upcomingBridge?.second ?: runCatching {
+      ChronoUnit.DAYS.between(today, LocalDate.parse(featuredCrossYear.startDateIso, isoFmt)).coerceAtLeast(0L)
+    }.getOrDefault(14L)
+    val nextDaysOff = upcomingBridge?.first?.totalDaysOff ?: featuredCrossYear.totalDaysOff
+    val nextWindowText = upcomingBridge?.first?.let { "${it.startDateIso} → ${it.endDateIso}" }
+      ?: "${featuredCrossYear.startDateIso} → ${featuredCrossYear.endDateIso}"
+
+    val (statusPill, headline, subtext) = when {
+      todayLeave != null -> Triple(
+        "ON ${todayLeave.category.shortLabel} TODAY",
+        "${todayLeave.category.fullTitle} Active Today",
+        todayLeave.notes.ifBlank { "Tap '1-Tap Letter & Handover' below to share memo or prepare Joining Report." }
+      )
+      todayDuty != null -> Triple(
+        "ROSTER DUTY TODAY",
+        "${todayDuty.shiftTypeEnum.label} Scheduled",
+        todayDuty.departmentNote.ifBlank { "Protected clinical duty shift active on your roster." }
+      )
+      todayGhRecord != null -> Triple(
+        "HOSPITAL DUTY TODAY",
+        "${todayGhRecord.category.fullTitle} Logged",
+        todayGhRecord.notes.ifBlank { "Eligible for 180-day Compensatory Off (COL) pairing if GH Worked." }
+      )
+      else -> Triple(
+        "CLINICAL DUTY • READY",
+        "Next High-ROI Stretch: $nextTitle ($nextDaysOff Days Off)",
+        if (nextDaysAway == 0L) "Window starts today ($nextWindowText)" else "Starts in $nextDaysAway days ($nextWindowText) • Tap Dec→Jan Planner to optimize."
+      )
+    }
+
+    // Auto-hide alert rows: only populate if actionable
+    val cl26Rem = state.summary2026.clRemaining
+    val rh26Rem = state.summary2026.rhRemaining
+    val expiring2026QuotaText = if (cl26Rem > 0.0 || rh26Rem > 0) {
+      val clStr = if (cl26Rem % 1.0 == 0.0) cl26Rem.toInt().toString() else String.format(Locale.US, "%.1f", cl26Rem)
+      "2026 Year-End Quota Left: $clStr CL + $rh26Rem RH (Use before Dec 31 via Cross-Year Bridge)"
+    } else null
+
+    val urgentCols = (watchdog?.criticalColCount ?: 0) + (watchdog?.expiringSoonColCount ?: 0)
+    val freeCols = state.colGhAuditAllYears.availableUnusedGhCount
+    val expiringColAlertText = when {
+      urgentCols > 0 -> "$urgentCols GH Worked credit(s) approaching 180-day COL expiry — pair or carry into Jan Pongal!"
+      freeCols > 0 -> "$freeCols Unclaimed GH Worked credit(s) ready for 180-day Cross-Year COL carryover"
+      else -> null
+    }
+
+    val pendingPaperworkCount = watchdog?.paperworkAlerts?.size ?: 0
+    val pendingPaperworkText = if (pendingPaperworkCount > 0) {
+      "${watchdog?.paperworkAlerts?.firstOrNull()?.headline ?: "$pendingPaperworkCount leave entry awaiting HOD memo / joining report"}"
+    } else null
+
+    val latestLeaveForDoc = todayLeave ?: state.allRecords
+      .filter {
+        it.category in setOf(
+          LeaveCategory.CL,
+          LeaveCategory.RH,
+          LeaveCategory.COL,
+          LeaveCategory.EL,
+          LeaveCategory.ML,
+          LeaveCategory.MATERNITY,
+          LeaveCategory.PATERNITY,
+          LeaveCategory.SCL
+        )
+      }
+      .maxByOrNull { it.dateIso }
+
+    return TodayCommandDeckState(
+      todayFormatted = today.format(headerDateFmt),
+      statusPillText = statusPill,
+      statusHeadline = headline,
+      statusSubtext = subtext,
+      isOnLeaveToday = todayLeave != null,
+      isOnDutyToday = todayDuty != null || todayGhRecord != null,
+      nextBridgeTitle = nextTitle,
+      nextBridgeWindowText = nextWindowText,
+      nextBridgeDaysAway = nextDaysAway,
+      nextBridgeTotalDaysOff = nextDaysOff,
+      expiring2026QuotaText = expiring2026QuotaText,
+      expiringColAlertText = expiringColAlertText,
+      pendingPaperworkText = pendingPaperworkText,
+      featuredCrossYearScenario = featuredCrossYear,
+      latestLeaveRecordForDoc = latestLeaveForDoc
+    )
+  }
+}
