@@ -125,39 +125,27 @@ fun OverviewTabScreen(
     listOf(
       SubTabOption(
         index = 0,
-        title = "Radial Gauge",
-        badge = "${summary.year}",
+        title = "Today & Alerts",
+        badge = "LIVE",
         accentColor = EmeraldOptimal
       ),
       SubTabOption(
         index = 1,
-        title = "Quota Matrix",
-        badge = "6 CARDS",
+        title = "Quotas & Gauges",
+        badge = "${summary.year}",
         accentColor = BadgePlGold
       ),
       SubTabOption(
         index = 2,
-        title = "EL & LTC Bank",
-        badge = "FR / LTC",
+        title = "Career & OD",
+        badge = "EL / OD",
         accentColor = BadgeColCyan
       ),
       SubTabOption(
         index = 3,
-        title = "OD & Duty Log",
-        badge = "OD / COL",
-        accentColor = BadgeOnDutyBlue
-      ),
-      SubTabOption(
-        index = 4,
-        title = "Clinical Charts",
-        badge = "CHARTS",
-        accentColor = BadgeClGreen
-      ),
-      SubTabOption(
-        index = 5,
-        title = "Widget & Alerts",
+        title = "Analytics & Sync",
         badge = "${state.colGhAuditYear.availableUnusedGhCount} GH",
-        accentColor = StatusPendingOrange
+        accentColor = SkyPrimary
       )
     )
   }
@@ -166,10 +154,10 @@ fun OverviewTabScreen(
     modifier = Modifier
       .fillMaxSize()
       .testTag("overview_tab_list"),
-    contentPadding = PaddingValues(start = 16.dp, top = 14.dp, end = 16.dp, bottom = 104.dp),
-    verticalArrangement = Arrangement.spacedBy(16.dp)
+    contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 104.dp),
+    verticalArrangement = Arrangement.spacedBy(12.dp)
   ) {
-    // Executive HOD Identity & Live Credit Hero Card (Enterprise Mesh & Specular Glass)
+    // 1. Pinned Compact Executive HOD Identity, 3-Well Quota Bar & Inline Year Pill Selector
     item {
       val officerName = remember(state.selectedYear, state.allRecords.size) {
         HodProfileSettingsStore.getOfficerName(context)
@@ -190,7 +178,7 @@ fun OverviewTabScreen(
         primaryGlowColor = neu.primaryAccent,
         secondaryGlowColor = neu.secondaryAccent
       ) {
-        Column {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
           Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -202,7 +190,7 @@ fun OverviewTabScreen(
             ) {
               Box(
                 modifier = Modifier
-                  .size(44.dp)
+                  .size(40.dp)
                   .neumorphicInset(
                     shape = IosSharpButtonShape,
                     depth = 2.5.dp,
@@ -217,10 +205,10 @@ fun OverviewTabScreen(
                   imageVector = Icons.Default.LocalHospital,
                   contentDescription = null,
                   tint = neu.primaryAccent,
-                  modifier = Modifier.size(22.dp)
+                  modifier = Modifier.size(20.dp)
                 )
               }
-              Spacer(modifier = Modifier.width(12.dp))
+              Spacer(modifier = Modifier.width(10.dp))
               Column(modifier = Modifier.weight(1f)) {
                 Text(
                   text = officerName,
@@ -236,8 +224,8 @@ fun OverviewTabScreen(
                   text = "$officerRoleAndDept • $officerCollege",
                   style = MaterialTheme.typography.bodyMedium,
                   color = neu.textSecondary,
-                  fontSize = 11.sp,
-                  lineHeight = 14.sp,
+                  fontSize = 10.5.sp,
+                  lineHeight = 13.sp,
                   maxLines = 1,
                   softWrap = false,
                   overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
@@ -249,7 +237,7 @@ fun OverviewTabScreen(
 
             Box(
               modifier = Modifier
-                .height(28.dp)
+                .height(26.dp)
                 .neumorphicInset(
                   shape = IosSharpBadgeShape,
                   depth = 2.dp,
@@ -262,7 +250,7 @@ fun OverviewTabScreen(
             ) {
               Row(
                 modifier = Modifier
-                  .padding(horizontal = 9.dp)
+                  .padding(horizontal = 8.dp)
                   .align(Alignment.Center),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp)
@@ -276,7 +264,7 @@ fun OverviewTabScreen(
                 Text(
                   text = officerIfhrmsId.ifBlank { "TN MES" },
                   fontFamily = JetBrainsMonoFontFamily,
-                  fontSize = 9.5.sp,
+                  fontSize = 9.sp,
                   fontWeight = FontWeight.ExtraBold,
                   color = neu.primaryAccent,
                   maxLines = 1,
@@ -286,14 +274,12 @@ fun OverviewTabScreen(
             }
           }
 
-          Spacer(modifier = Modifier.height(14.dp))
-
           // Quick Remaining Quota Bar (Inset Neumorphic 3-Well Row)
           Row(
             modifier = Modifier
               .fillMaxWidth()
               .height(androidx.compose.foundation.layout.IntrinsicSize.Min),
-            horizontalArrangement = Arrangement.spacedBy(9.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
           ) {
             HeroStatPill(
               label = "CL Left (${summary.year})",
@@ -330,79 +316,18 @@ fun OverviewTabScreen(
                 .fillMaxHeight()
             )
           }
+
+          // Compact Inline Service Year Pill Selector (2023 | 2024 | 2025 | 2026 | 2027)
+          IosSegmentedYearSelector(
+            years = TnHolidays2027Catalog.supportedServiceYears,
+            selectedYear = state.selectedYear,
+            onSelectYear = onSelectYear
+          )
         }
       }
     }
 
-    // Smart 1-Card "Today & Next Action" 3D Neumorphic Command Deck (Auto-Hides Empty Alerts)
-    item {
-      SmartTodayCommandDeckCard(
-        state = state,
-        dutyShifts = dutyShifts,
-        expiryWatchdog = expiryWatchdog,
-        onOpenCrossYearPlanner = { showCrossYearPongalDialog = true },
-        onOpenOfficialDocStudio = { req -> activeOfficialDocRequest = req },
-        onNavigateToOptimizer = { onNavigateToTab(3) }
-      )
-    }
-
-    // Clinical Watchdog: COL 6-Month Expiry, CL/RL Year-End Burn-Down, Pending Paperwork & GH Duty Capture
-    if (expiryWatchdog != null) {
-      item {
-        ExpiryWatchdogAndActionCard(
-          watchdog = expiryWatchdog,
-          unclaimedGhCandidates = unclaimedGhCandidates,
-          onOptimizeExpiringCol = onOptimizeExpiringCol,
-          onOpenColAuditTab = { onNavigateToTab(2) },
-          onOpenPaperworkAlert = onOpenPaperworkAlert,
-          onClaimGhColCandidate = onClaimGhColCandidate,
-          onClearLapsedCol = onClearLapsedCol,
-          onClearAllLapsedCols = onClearAllLapsedCols,
-          onRestoreArchivedLapsedCols = onRestoreArchivedLapsedCols,
-          isClearingLapsedCols = isClearingLapsedCols
-        )
-      }
-    }
-
-    // Apple iOS 18 Control Center Quick-Action Bento Modules
-    item {
-      IosControlCenterBentoStrip(
-        onLogLeave = onOpenAddDialog,
-        onOpenColAudit = { onNavigateToTab(2) },
-        onOpenOptimizer = { onNavigateToTab(3) },
-        onExportPdf = onOpenPdfExportModal
-      )
-    }
-
-    // Live Enterprise Governance & Telemetry Strip
-    item {
-      EnterpriseExecutiveStatusStrip(
-        pairedColCount = state.colGhAuditYear.fullyAccountedColCount,
-        totalColCount = state.colGhAuditYear.totalColTaken,
-        unusedGhCount = state.colGhAuditYear.availableUnusedGhCount,
-        onClickAudit = { onNavigateToTab(2) },
-        onClickOptimizer = { onNavigateToTab(3) }
-      )
-    }
-
-    // Year Segmented Control (2023 | 2024 | 2025 | 2026 | 2027)
-    item {
-      Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        EnterpriseSectionHeader(
-          indexTag = "01 • TEMPORAL LEDGER SCOPE",
-          title = "Service Leave Year",
-          badgeText = "${state.allRecords.count { it.year == state.selectedYear }} RECORDS IN ${state.selectedYear}",
-          badgeColor = BadgeColCyan
-        )
-        IosSegmentedYearSelector(
-          years = TnHolidays2027Catalog.supportedServiceYears,
-          selectedYear = state.selectedYear,
-          onSelectYear = onSelectYear
-        )
-      }
-    }
-
-    // Enterprise Sub-Tab Switcher so Overview never feels long or cluttered
+    // 2. 4-Way Enterprise Sub-Tab Switcher Immediately Above the Fold
     item {
       EnterpriseSubTabSwitcher(
         tabs = overviewSubTabs,
@@ -413,55 +338,80 @@ fun OverviewTabScreen(
 
     when (activeSubTab) {
       0 -> {
-        // SUB-TAB 0: QUOTA & GAUGES
-        // Premium Circular Progress Indicator: Remaining Leave Balance vs. Used Leave Credits
+        // SUB-TAB 0: TODAY & ALERTS (Daily Command Deck, Quick Actions, Watchdog & Dec 31 Burn-Down)
         item {
-          Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            EnterpriseSectionHeader(
-              indexTag = "01B • RADIAL QUOTA TELEMETRY",
-              title = "Leave Balance vs. Used Credits",
-              subtitle = "Multi-ring circular gauge comparing remaining statutory reserve against used credits",
-              badgeText = "${summary.year} LIVE GAUGE",
-              badgeColor = EmeraldOptimal,
-              onBadgeClick = { onNavigateToTab(1) }
-            )
-            EnterpriseLeaveBalanceCircularCard(
-              summary = summary,
-              colGhAudit = state.colGhAuditYear,
-              onNavigateToLedger = { onNavigateToTab(1) },
-              onNavigateToAudit = { onNavigateToTab(2) }
+          SmartTodayCommandDeckCard(
+            state = state,
+            dutyShifts = dutyShifts,
+            expiryWatchdog = expiryWatchdog,
+            onOpenCrossYearPlanner = { showCrossYearPongalDialog = true },
+            onOpenOfficialDocStudio = { req -> activeOfficialDocRequest = req },
+            onNavigateToOptimizer = { onNavigateToTab(3) }
+          )
+        }
+
+        item {
+          IosControlCenterBentoStrip(
+            onLogLeave = onOpenAddDialog,
+            onOpenColAudit = { onNavigateToTab(2) },
+            onOpenOptimizer = { onNavigateToTab(3) },
+            onExportPdf = onOpenPdfExportModal
+          )
+        }
+
+        item {
+          EnterpriseExecutiveStatusStrip(
+            pairedColCount = state.colGhAuditYear.fullyAccountedColCount,
+            totalColCount = state.colGhAuditYear.totalColTaken,
+            unusedGhCount = state.colGhAuditYear.availableUnusedGhCount,
+            onClickAudit = { onNavigateToTab(2) },
+            onClickOptimizer = { onNavigateToTab(3) }
+          )
+        }
+
+        if (expiryWatchdog != null) {
+          item {
+            ExpiryWatchdogAndActionCard(
+              watchdog = expiryWatchdog,
+              unclaimedGhCandidates = unclaimedGhCandidates,
+              onOptimizeExpiringCol = onOptimizeExpiringCol,
+              onOpenColAuditTab = { onNavigateToTab(2) },
+              onOpenPaperworkAlert = onOpenPaperworkAlert,
+              onClaimGhColCandidate = onClaimGhColCandidate,
+              onClearLapsedCol = onClearLapsedCol,
+              onClearAllLapsedCols = onClearAllLapsedCols,
+              onRestoreArchivedLapsedCols = onRestoreArchivedLapsedCols,
+              isClearingLapsedCols = isClearingLapsedCols
             )
           }
         }
 
-        // Wave-2 Upgrade #9: 1-Tap WhatsApp / Clipboard Executive Digest Bar
+        // December CL & RH Lapse Burn-Down Planner ("Zero-Waste Year-End")
         item {
-          ExecutiveDigestShareBar(
-            titleLabel = "1-Tap HOD Executive Leave Digest (WhatsApp / Dean's Office)",
-            digestContentProvider = {
-              val elPassbook = com.example.domain.ElMasterPassbookEngine.computePassbook(
-                allRecords = state.allRecords,
-                openingBalanceJan2023 = LedgerEnrichmentStore.getOpeningElBalance2023(context),
-                elSurrenderedDays = LedgerEnrichmentStore.getElSurrenderedDays(context)
-              )
-              ExecutiveDigestShareService.buildExecutiveQuotaDigest(
-                summary = summary,
-                audit = state.colGhAuditYear,
-                elNetBalance = elPassbook.currentNetElBalance
-              )
-            },
-            onShowStatusBanner = onShowStatusBanner
-          )
+          Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            EnterpriseSectionHeader(
+              indexTag = "YEAR-END LAPSE GUARD",
+              title = "Dec 31 CL & RH Burn-Down Plan",
+              subtitle = "Spaced non-violating Friday/Monday/RH dates before annual quota lapses",
+              badgeText = "ZERO WASTE",
+              badgeColor = StatusPendingOrange
+            )
+            DecemberLapseBurnDownCard(
+              summary2026 = state.summary2026,
+              records2026 = state.allRecords.filter { it.year == 2026L },
+              onQuickLogSlot = onQuickLogLeave,
+              onCommitAllBurnDownSlots = onCommitBurnDownSlots
+            )
+          }
         }
       }
 
       1 -> {
-        // SUB-TAB 1: QUOTA MATRIX & SPOTLIGHT
-        // Bento Grid of Leave Categories for Selected Year (Symmetric 2x3 Equal-Height Cards)
+        // SUB-TAB 1: QUOTAS & GAUGES (2x3 Quota Matrix, Radial Gauge, HOD WhatsApp Digest & A4 PDF Export)
         item {
           Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             EnterpriseSectionHeader(
-              indexTag = "02 • STATUTORY QUOTA MATRIX",
+              indexTag = "01 • STATUTORY QUOTA MATRIX",
               title = "${state.selectedYear} Leave & Duty Portfolio",
               badgeText = "TAP CARD TO DRILL DOWN",
               badgeColor = BadgePlGold
@@ -560,6 +510,46 @@ fun OverviewTabScreen(
               )
             }
           }
+        }
+
+        // Radial Circular Progress Indicator: Remaining Leave Balance vs. Used Leave Credits
+        item {
+          Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            EnterpriseSectionHeader(
+              indexTag = "02 • RADIAL QUOTA TELEMETRY",
+              title = "Leave Balance vs. Used Credits",
+              subtitle = "Multi-ring circular gauge comparing remaining statutory reserve against used credits",
+              badgeText = "${summary.year} LIVE GAUGE",
+              badgeColor = EmeraldOptimal,
+              onBadgeClick = { onNavigateToTab(1) }
+            )
+            EnterpriseLeaveBalanceCircularCard(
+              summary = summary,
+              colGhAudit = state.colGhAuditYear,
+              onNavigateToLedger = { onNavigateToTab(1) },
+              onNavigateToAudit = { onNavigateToTab(2) }
+            )
+          }
+        }
+
+        // 1-Tap WhatsApp / Clipboard Executive Digest Bar
+        item {
+          ExecutiveDigestShareBar(
+            titleLabel = "1-Tap HOD Executive Leave Digest (WhatsApp / Dean's Office)",
+            digestContentProvider = {
+              val elPassbook = com.example.domain.ElMasterPassbookEngine.computePassbook(
+                allRecords = state.allRecords,
+                openingBalanceJan2023 = LedgerEnrichmentStore.getOpeningElBalance2023(context),
+                elSurrenderedDays = LedgerEnrichmentStore.getElSurrenderedDays(context)
+              )
+              ExecutiveDigestShareService.buildExecutiveQuotaDigest(
+                summary = summary,
+                audit = state.colGhAuditYear,
+                elNetBalance = elPassbook.currentNetElBalance
+              )
+            },
+            onShowStatusBanner = onShowStatusBanner
+          )
         }
 
         // Official Medical College Office A4 PDF Export Banner Card
@@ -682,12 +672,11 @@ fun OverviewTabScreen(
       }
 
       2 -> {
-        // SUB-TAB 2: EL & LTC BANK
-        // Earned Leave (EL) Master Career Passbook & Half-Yearly Accrual Tracker
+        // SUB-TAB 2: CAREER & OD (Earned Leave Master Bank, LTC Block Tracker, Academic OD & Dual Duty Logger)
         item {
           Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             EnterpriseSectionHeader(
-              indexTag = "03 • TN FR CAREER PASSBOOK",
+              indexTag = "01 • TN FR CAREER PASSBOOK",
               title = "Earned Leave (EL) Master Bank",
               subtitle = "Automatic +15d Jan 1 / Jul 1 accruals & 240-day retirement encashment progress",
               badgeText = "FR RULES",
@@ -700,11 +689,10 @@ fun OverviewTabScreen(
           }
         }
 
-        // Wave-2 Upgrade #6: TN Govt LTC & 10-Day EL Encashment Block Tracker
         item {
           Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             EnterpriseSectionHeader(
-              indexTag = "04 • LTC & 10-DAY EL ENCASHMENT",
+              indexTag = "02 • LTC & 10-DAY EL ENCASHMENT",
               title = "TN Govt LTC Block Tracker",
               subtitle = "2024–2027 4-Year Block (Home Town & Anywhere in India + 60d Lifetime EL Cap)",
               badgeText = "BLOCK 24–27",
@@ -715,15 +703,11 @@ fun OverviewTabScreen(
             )
           }
         }
-      }
 
-      3 -> {
-        // SUB-TAB 3: OD & DUTY LOG
-        // Wave-2 Upgrade #4: Academic On-Duty (OD) Sub-Quota Tracker
         item {
           Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             EnterpriseSectionHeader(
-              indexTag = "05 • TN MES ACADEMIC ON-DUTY",
+              indexTag = "03 • TN MES ACADEMIC ON-DUTY",
               title = "On-Duty (OD) Sub-Quota Tracker",
               subtitle = "Univ Exam (15d) • CME / IPS Conf (10d) • DME / NMC (12d) • Court / Med Board (15d)",
               badgeText = "OD QUOTAS",
@@ -739,11 +723,10 @@ fun OverviewTabScreen(
           }
         }
 
-        // Wave-2 Upgrade #5: 1-Tap Holiday/Sunday Call Duty -> Comp-Off Dual Logger
         item {
           Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             EnterpriseSectionHeader(
-              indexTag = "06 • 1-TAP DUAL RECONCILIATION",
+              indexTag = "04 • 1-TAP DUAL RECONCILIATION",
               title = "Holiday Call Duty → Comp-Off Logger",
               subtitle = "Simultaneously registers GH Worked + In-Lieu + Paired COL with 100% verified audit",
               badgeText = "3-COL SYNC",
@@ -757,12 +740,12 @@ fun OverviewTabScreen(
         }
       }
 
-      4 -> {
-        // SUB-TAB 4: CLINICAL CHARTS & RULES
+      3 -> {
+        // SUB-TAB 3: ANALYTICS & SYNC (Clinical Telemetry Charts, Holidays Radar, FIFO COL Radar, Widget & Calendar Sync)
         item {
           Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             EnterpriseSectionHeader(
-              indexTag = "02 • CLINICAL TELEMETRY",
+              indexTag = "01 • CLINICAL TELEMETRY",
               title = "Psychiatry Leave Intelligence",
               badgeText = "LIVE CANVAS CHARTS",
               badgeColor = SkyPrimary
@@ -771,31 +754,10 @@ fun OverviewTabScreen(
           }
         }
 
-        // Tamil Nadu Medical Officer Leave Rules Quick Reference Card (Tier-3 Collapsible Accordion)
-        item {
-          ExecutiveCollapsibleAccordionCard(
-            icon = Icons.Default.Verified,
-            accent = SkyPrimary,
-            title = "Tamil Nadu Leave Rules (HOD / Medical Service)",
-            subtitle = "Statutory quick-reference for CL, RH, 10-day continuous cap, COL & PL",
-            badgeText = "FR / TN RULES",
-            initiallyExpanded = false
-          ) {
-            RuleItemBullet("12 Casual Leaves (CL) + 3 Restricted Holidays (RH) per calendar year (lapse on Dec 31).")
-            RuleItemBullet("Max 10 Days Continuous Absence: CL + RH + Prefixed/Suffixed/Intervening Govt Holidays cannot exceed 10 days at a stretch.")
-            RuleItemBullet("Compensatory Off (COL): Earned for 'In Lieu of' special/weekend turn duty; must be availed within 6 months.")
-            RuleItemBullet("Public Holiday Leave (PL): Paired with declared Government Holidays (GH Worked) performed at the hospital.")
-          }
-        }
-      }
-
-      5 -> {
-        // SUB-TAB 5: WIDGET & ALERTS
-        // Upcoming Government Holidays & Leave Bridge Opportunity Dashboard
         item {
           Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             EnterpriseSectionHeader(
-              indexTag = "07 • HOLIDAY & BRIDGE RADAR",
+              indexTag = "02 • HOLIDAY & BRIDGE RADAR",
               title = "Upcoming Government Holidays",
               subtitle = "Live status chips highlight 'Leave Bridge' stretch opportunities across GH & RH dates",
               badgeText = "LEAVE BRIDGE VIEW",
@@ -811,11 +773,10 @@ fun OverviewTabScreen(
           }
         }
 
-        // 6-Month Comp-Off (COL) Expiry Countdown & FIFO Oldest-Credit Radar
         item {
           Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             EnterpriseSectionHeader(
-              indexTag = "08 • STATUTORY 6M COMP-OFF EXPIRY",
+              indexTag = "03 • STATUTORY 6M COMP-OFF EXPIRY",
               title = "COL Expiry & FIFO Duty Radar",
               subtitle = "Oldest unavailed GH Worked credits ranked first so zero Comp-Offs lapse",
               badgeText = "AUDIT VIEW",
@@ -834,30 +795,10 @@ fun OverviewTabScreen(
           }
         }
 
-        // December CL & RH Lapse Burn-Down Planner ("Zero-Waste Year-End")
         item {
           Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             EnterpriseSectionHeader(
-              indexTag = "09 • YEAR-END LAPSE GUARD",
-              title = "Dec 31 CL & RH Burn-Down Plan",
-              subtitle = "Spaced non-violating Friday/Monday/RH dates before annual quota lapses",
-              badgeText = "ZERO WASTE",
-              badgeColor = StatusPendingOrange
-            )
-            DecemberLapseBurnDownCard(
-              summary2026 = state.summary2026,
-              records2026 = state.allRecords.filter { it.year == 2026L },
-              onQuickLogSlot = onQuickLogLeave,
-              onCommitAllBurnDownSlots = onCommitBurnDownSlots
-            )
-          }
-        }
-
-        // Native Android Home Screen Widget Preview & 1-Tap Launcher Pin
-        item {
-          Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            EnterpriseSectionHeader(
-              indexTag = "10 • ANDROID LAUNCHER GLANCE",
+              indexTag = "04 • ANDROID LAUNCHER GLANCE",
               title = "Native Home Screen Widget",
               subtitle = "Live 4×2 launcher widget displaying CL, RH, Free GH & next holiday bridge",
               badgeText = "APPWIDGET",
@@ -872,12 +813,27 @@ fun OverviewTabScreen(
           }
         }
 
-        // Wave-2 Upgrade #7: Phone Calendar Sync & .ICS Export
         item {
           PhoneCalendarIcsExportCard(
             allRecords = state.allRecords,
             onShowStatusBanner = onShowStatusBanner
           )
+        }
+
+        item {
+          ExecutiveCollapsibleAccordionCard(
+            icon = Icons.Default.Verified,
+            accent = SkyPrimary,
+            title = "Tamil Nadu Leave Rules (HOD / Medical Service)",
+            subtitle = "Statutory quick-reference for CL, RH, 10-day continuous cap, COL & PL",
+            badgeText = "FR / TN RULES",
+            initiallyExpanded = false
+          ) {
+            RuleItemBullet("12 Casual Leaves (CL) + 3 Restricted Holidays (RH) per calendar year (lapse on Dec 31).")
+            RuleItemBullet("Max 10 Days Continuous Absence: CL + RH + Prefixed/Suffixed/Intervening Govt Holidays cannot exceed 10 days at a stretch.")
+            RuleItemBullet("Compensatory Off (COL): Earned for 'In Lieu of' special/weekend turn duty; must be availed within 6 months.")
+            RuleItemBullet("Public Holiday Leave (PL): Paired with declared Government Holidays (GH Worked) performed at the hospital.")
+          }
         }
       }
     }

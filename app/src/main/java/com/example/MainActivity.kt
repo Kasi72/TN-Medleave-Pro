@@ -1204,7 +1204,7 @@ private fun IosSquircleBottomTabBar(
   )
 
   val tabs = listOf(
-    Triple(0, "Overview", Icons.Default.Dashboard),
+    Triple(0, "Home", Icons.Default.Dashboard),
     Triple(1, "Ledger", Icons.Default.EventNote),
     Triple(2, "COL & GH", Icons.Default.FactCheck),
     Triple(3, "Optimizer", Icons.Default.AutoAwesome),
