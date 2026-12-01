@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.EventAvailable
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.WarningAmber
@@ -50,6 +51,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -57,6 +59,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.LeaveCategory
 import com.example.data.SmartLeaveBridge
+import com.example.domain.AssignedLeaveDayItem
+import com.example.domain.OfficialDocumentRequest
+import com.example.domain.OfficialLeaveDocumentEngine
 import com.example.domain.OptimizerTableRow
 import com.example.domain.OptimizerTableShareEngine
 import com.example.domain.TnHolidays2027Catalog
@@ -786,6 +791,17 @@ fun OptimizerMaterial3CalendarSection(
             }
           }
 
+          val context = LocalContext.current
+          var activeRangeDocumentRequest by remember { mutableStateOf<OfficialDocumentRequest?>(null) }
+
+          activeRangeDocumentRequest?.let { docReq ->
+            OfficialLeaveDocumentStudioDialog(
+              initialRequest = docReq,
+              onDismiss = { activeRangeDocumentRequest = null },
+              onShowFeedback = onShowStatusBanner
+            )
+          }
+
           val workingLeaveDays = dayInspections.filter { !it.isFreeDay }
           if (workingLeaveDays.isNotEmpty() && !exceedsTenDayCap) {
             Button(
@@ -838,6 +854,44 @@ fun OptimizerMaterial3CalendarSection(
               Text(
                 text = "Apply ${workingLeaveDays.size} Bridge Leave(s) for $totalDaysSelected Days Off",
                 fontWeight = FontWeight.Bold
+              )
+            }
+
+            Button(
+              onClick = {
+                val assignedItems = workingLeaveDays.map { day ->
+                  AssignedLeaveDayItem(
+                    dateIso = day.dateIso,
+                    categoryCode = day.suggestedCategory
+                  )
+                }
+                activeRangeDocumentRequest = OfficialLeaveDocumentEngine.fromAssignedDates(
+                  context = context,
+                  assignedItems = assignedItems,
+                  startDateIso = selectedStartDate?.toString() ?: assignedItems.first().dateIso,
+                  endDateIso = selectedEndDate?.toString() ?: assignedItems.last().dateIso,
+                  totalDaysOff = totalDaysSelected,
+                  title = "Leave Application (${selectedStartDate} to ${selectedEndDate})"
+                )
+              },
+              shape = RoundedCornerShape(14.dp),
+              colors = ButtonDefaults.buttonColors(
+                containerColor = BadgePlGold,
+                contentColor = Color(0xFF06101E)
+              ),
+              modifier = Modifier
+                .fillMaxWidth()
+                .testTag("m3_range_generate_leave_letter_btn")
+            ) {
+              Icon(
+                imageVector = Icons.Default.Description,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp)
+              )
+              Spacer(modifier = Modifier.width(8.dp))
+              Text(
+                text = "1-Tap Leave Letter & PDF (${workingLeaveDays.size} Assigned Leave Day(s))",
+                fontWeight = FontWeight.ExtraBold
               )
             }
           }

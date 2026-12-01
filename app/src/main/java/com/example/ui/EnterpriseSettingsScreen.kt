@@ -142,22 +142,32 @@ object HodProfileSettingsStore {
   private const val KEY_PROTECTED_OPD_DAYS = "protected_opd_days"
   private const val KEY_SAFETY_CL_RESERVE = "safety_cl_reserve_default"
 
-  fun getOfficerName(context: Context): String =
-    context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-      .getString(KEY_OFFICER_NAME, "Dr. Kasi, MD (Psychiatry)") ?: "Dr. Kasi, MD (Psychiatry)"
+  fun getOfficerName(context: Context): String {
+    val raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+      .getString(KEY_OFFICER_NAME, "Dr. P. Kasikrishnaraja") ?: "Dr. P. Kasikrishnaraja"
+    return if (raw == "Dr. Kasi, MD (Psychiatry)" || raw == "Dr. Kasi, M.D. (Psychiatry)") {
+      "Dr. P. Kasikrishnaraja"
+    } else raw
+  }
 
-  fun getDesignation(context: Context): String =
-    context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-      .getString(KEY_DESIGNATION, "Professor & HOD") ?: "Professor & HOD"
+  fun getDesignation(context: Context): String {
+    val raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+      .getString(KEY_DESIGNATION, "Associate Professor") ?: "Associate Professor"
+    return if (raw == "Professor & HOD") "Associate Professor" else raw
+  }
 
   fun getDepartment(context: Context): String =
     context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
       .getString(KEY_DEPARTMENT, "Department of Psychiatry") ?: "Department of Psychiatry"
 
-  fun getCollege(context: Context): String =
-    context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-      .getString(KEY_COLLEGE, "Govt. Erode Medical College & Hospital, Perundurai")
-      ?: "Govt. Erode Medical College & Hospital, Perundurai"
+  fun getCollege(context: Context): String {
+    val raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+      .getString(KEY_COLLEGE, "Government Erode Medical College and Hospital")
+      ?: "Government Erode Medical College and Hospital"
+    return if (raw == "Govt. Erode Medical College & Hospital, Perundurai") {
+      "Government Erode Medical College and Hospital"
+    } else raw
+  }
 
   fun getIfhrmsId(context: Context): String =
     context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)

@@ -536,6 +536,16 @@ enum class OfficialDocumentMode(val title: String, val shortTab: String, val pdf
   )
 }
 
+/**
+ * Represents a specific leave date and category assigned by the officer to be included in the leave letter.
+ */
+data class AssignedLeaveDayItem(
+  val dateIso: String,
+  val categoryCode: String,
+  val isHalfDay: Boolean = false,
+  val pairedGhDateIso: String = ""
+)
+
 data class OfficialDocumentRequest(
   val mode: OfficialDocumentMode,
   val officerName: String,
@@ -555,17 +565,217 @@ data class OfficialDocumentRequest(
   val sanctionOrderRef: String = "",
   val joiningDateIso: String = "",
   val joiningSession: String = "FN",
-  val clinicalWardNote: String = "OPD, Inpatient Ward Rounds, Emergency Liaison & Academic classes arranged."
+  val clinicalWardNote: String = "OPD, Inpatient Ward Rounds, Emergency Liaison & Academic classes arranged.",
+  val assignedLeaveItems: List<AssignedLeaveDayItem> = emptyList(),
+  val placeLine: String = "Perundurai",
+  val districtLine: String = "Perundurai, Erode District",
+  val leaveReasonText: String = "personal reasons"
 )
 
 object OfficialLeaveDocumentEngine {
 
   private val isoFmt: DateTimeFormatter = DateTimeFormatter.ISO_LOCAL_DATE
   private val displayFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("dd MMM yyyy (EEE)", Locale.ENGLISH)
+  private val dotDateFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("dd.MM.yyyy", Locale.ENGLISH)
 
   fun formatDateFriendly(dateIso: String): String {
     if (dateIso.isBlank()) return "—"
-    return runCatching { LocalDate.parse(dateIso.trim(), isoFmt).format(displayFmt) }.getOrDefault(dateIso)
+    return runCatching { LocalDate.parse(dateIso.trim().take(10), isoFmt).format(displayFmt) }.getOrDefault(dateIso)
+  }
+
+  /**
+   * Formats an ISO date ("2027-01-14") into "14.01.2027" matching the uploaded template [DD.MM.2027].
+   */
+  fun formatDotDate(dateIso: String): String {
+    if (dateIso.isBlank()) return LocalDate.now().format(dotDateFmt)
+    return runCatching {
+      LocalDate.parse(dateIso.trim().take(10), isoFmt).format(dotDateFmt)
+    }.getOrDefault(dateIso.trim())
+  }
+
+  private fun numberToWord(count: Int): String = when (count) {
+    1 -> "one"
+    2 -> "two"
+    3 -> "three"
+    4 -> "four"
+    5 -> "five"
+    6 -> "six"
+    7 -> "seven"
+    8 -> "eight"
+    9 -> "nine"
+    10 -> "ten"
+    11 -> "eleven"
+    12 -> "twelve"
+    else -> count.toString()
+  }
+
+  private fun normalizeCategoryCode(raw: String): String {
+    val upper = raw.trim().uppercase(Locale.US)
+    return when {
+      upper == "HALF_CL" || upper == "0.5 CL" -> "HALF_CL"
+      upper.startsWith("CL") || upper.contains("CASUAL") -> "CL"
+      upper.startsWith("RH") || upper.startsWith("RL") || upper.contains("RESTRICTED") -> "RH"
+      upper.startsWith("COL") || upper.contains("COMPENSATORY") -> "COL"
+      upper.startsWith("EL") || upper.contains("EARNED") -> "EL"
+      upper.startsWith("ML") || upper.startsWith("MCL") || upper.contains("MEDICAL") -> "ML"
+      upper.contains("MATERNITY") -> "MATERNITY"
+      upper.contains("PATERNITY") -> "PATERNITY"
+      upper.startsWith("SCL") || upper.contains("SPECIAL") -> "SCL"
+      upper.startsWith("ON_DUTY") || upper == "OD" -> "ON_DUTY"
+      else -> "CL"
+    }
+  }
+
+  fun categoryToLowercaseLeaveName(categoryCode: String): String {
+    return when (normalizeCategoryCode(categoryCode)) {
+      "CL", "HALF_CL" -> "casual leave"
+      "RH" -> "restricted holiday leave"
+      "COL" -> "compensatory off leave"
+      "EL" -> "earned leave"
+      "ML" -> "medical leave"
+      "MATERNITY" -> "maternity leave"
+      "PATERNITY" -> "paternity leave"
+      "SCL" -> "special casual leave"
+      "ON_DUTY" -> "other duty permission"
+      else -> "casual leave"
+    }
+  }
+
+  private fun formatDepartmentWithPrefix(department: String): String {
+    val trimmed = department.trim()
+    return if (trimmed.startsWith("Department of", ignoreCase = true)) {
+      trimmed
+    } else {
+      "Department of $trimmed"
+    }
+  }
+
+  private fun formatCleanInstitutionName(institution: String): String {
+    val trimmed = institution.trim()
+    return if (trimmed.equals("Govt. Erode Medical College & Hospital, Perundurai", ignoreCase = true)) {
+      "Government Erode Medical College and Hospital"
+    } else {
+      trimmed.substringBefore(", Perundurai").trim().ifBlank { "Government Erode Medical College and Hospital" }
+    }
+  }
+
+  private fun joinDotDatesNatural(dotDates: List<String>): String {
+    val distinct = dotDates.distinct()
+    return when (distinct.size) {
+      0 -> ""
+      1 -> distinct[0]
+      2 -> "${distinct[0]} and ${distinct[1]}"
+      else -> "${distinct.dropLast(1).joinToString(", ")} and ${distinct.last()}"
+    }
+  }
+
+  /**
+   * Dynamically builds the exact (SubjectLine, BodyLeavePhrase) matching the uploaded PDF template:
+   *  - Single day:
+   *      Sub:  "Sub. Request for one day of casual leave on 24.12.2026 - Reg."
+   *      Body: "one day of casual leave on 24.12.2026"
+   *  - Multi-day same category:
+   *      Sub:  "Sub. Request for two days of casual leave on 28.12.2026 and 29.12.2026 - Reg."
+   *      Body: "two days of casual leave on 28.12.2026 and 29.12.2026"
+   *  - Multi-day split / mixed categories (e.g. RH + CL + COL):
+   *      Sub:  "Sub. Request for one day of restricted holiday leave on 14.01.2027 and one day of casual leave on 18.01.2027 - Reg."
+   *      Body: "one day of restricted holiday leave on 14.01.2027 and one day of casual leave on 18.01.2027"
+   */
+  fun buildTemplateSubjectAndBodyClause(req: OfficialDocumentRequest): Pair<String, String> {
+    val effectiveItems = req.assignedLeaveItems
+      .filter {
+        it.categoryCode.uppercase(Locale.US) !in setOf("GH", "WEEKEND", "FREE", "DUTY", "DUTY_ANCHOR")
+      }
+      .sortedBy { it.dateIso }
+      .ifEmpty {
+        val inferredCat = when {
+          req.leaveCategoryLabel.contains("Restricted", ignoreCase = true) ||
+            req.creditBreakdownSummary.contains("RH", ignoreCase = true) && !req.creditBreakdownSummary.contains("CL", ignoreCase = true) -> "RH"
+          req.leaveCategoryLabel.contains("Compensatory", ignoreCase = true) ||
+            req.creditBreakdownSummary.contains("COL", ignoreCase = true) && !req.creditBreakdownSummary.contains("CL", ignoreCase = true) -> "COL"
+          req.leaveCategoryLabel.contains("Earned", ignoreCase = true) ||
+            req.creditBreakdownSummary.contains("EL", ignoreCase = true) -> "EL"
+          req.leaveCategoryLabel.contains("Medical", ignoreCase = true) -> "ML"
+          req.leaveCategoryLabel.contains("Maternity", ignoreCase = true) -> "MATERNITY"
+          req.leaveCategoryLabel.contains("Paternity", ignoreCase = true) -> "PATERNITY"
+          req.leaveCategoryLabel.contains("Special", ignoreCase = true) -> "SCL"
+          else -> "CL"
+        }
+        val start = runCatching { LocalDate.parse(req.startDateIso.trim().take(10), isoFmt) }.getOrNull()
+        val end = runCatching { LocalDate.parse(req.endDateIso.trim().take(10), isoFmt) }.getOrNull()
+        if (start != null && end != null && !end.isBefore(start) && ChronoUnit.DAYS.between(start, end) in 1..14) {
+          val list = mutableListOf<AssignedLeaveDayItem>()
+          var cur: LocalDate = start
+          while (!cur.isAfter(end)) {
+            if (cur.dayOfWeek != DayOfWeek.SUNDAY) {
+              list.add(AssignedLeaveDayItem(dateIso = cur.format(isoFmt), categoryCode = inferredCat))
+            }
+            cur = cur.plusDays(1)
+          }
+          list.ifEmpty {
+            listOf(AssignedLeaveDayItem(dateIso = req.startDateIso, categoryCode = inferredCat, pairedGhDateIso = req.pairedGhDateIso))
+          }
+        } else {
+          listOf(
+            AssignedLeaveDayItem(
+              dateIso = req.startDateIso,
+              categoryCode = inferredCat,
+              isHalfDay = req.totalDaysCount.contains("0.5") || req.totalDaysCount.contains("Half", ignoreCase = true),
+              pairedGhDateIso = req.pairedGhDateIso
+            )
+          )
+        }
+      }
+
+    // Group items by normalized category preserving order of first appearance
+    val grouped = linkedMapOf<String, MutableList<AssignedLeaveDayItem>>()
+    effectiveItems.forEach { item ->
+      val norm = if (item.isHalfDay) "HALF_CL" else normalizeCategoryCode(item.categoryCode)
+      grouped.getOrPut(norm) { mutableListOf() }.add(item)
+    }
+
+    val subjectGroupPhrases = mutableListOf<String>()
+    val bodyGroupPhrases = mutableListOf<String>()
+
+    grouped.forEach { (normCat, items) ->
+      val catLower = categoryToLowercaseLeaveName(normCat)
+      val datesDot = items.map { formatDotDate(it.dateIso) }
+      val dateJoined = joinDotDatesNatural(datesDot)
+      val count = items.size
+
+      val basePhrase = when {
+        normCat == "HALF_CL" && count == 1 -> "half day of $catLower on $dateJoined"
+        count == 1 -> "one day of $catLower on $dateJoined"
+        else -> "${numberToWord(count)} days of $catLower on $dateJoined"
+      }
+      subjectGroupPhrases.add(basePhrase)
+
+      val pairedGh = items.firstNotNullOfOrNull { it.pairedGhDateIso.takeIf { p -> p.isNotBlank() } }
+        ?: req.pairedGhDateIso.takeIf { it.isNotBlank() && normCat == "COL" }
+      val bodyPhrase = if (pairedGh != null && normCat == "COL") {
+        "$basePhrase (in lieu of Government Holiday duty performed on ${formatDotDate(pairedGh)})"
+      } else {
+        basePhrase
+      }
+      bodyGroupPhrases.add(bodyPhrase)
+    }
+
+    val combinedSubjectClause = when (subjectGroupPhrases.size) {
+      0 -> "one day of casual leave on ${formatDotDate(req.startDateIso)}"
+      1 -> subjectGroupPhrases[0]
+      2 -> "${subjectGroupPhrases[0]} and ${subjectGroupPhrases[1]}"
+      else -> "${subjectGroupPhrases.dropLast(1).joinToString(", ")}, and ${subjectGroupPhrases.last()}"
+    }
+
+    val combinedBodyClause = when (bodyGroupPhrases.size) {
+      0 -> "one day of casual leave on ${formatDotDate(req.startDateIso)}"
+      1 -> bodyGroupPhrases[0]
+      2 -> "${bodyGroupPhrases[0]} and ${bodyGroupPhrases[1]}"
+      else -> "${bodyGroupPhrases.dropLast(1).joinToString(", ")}, and ${bodyGroupPhrases.last()}"
+    }
+
+    val subjectLine = "Sub. Request for $combinedSubjectClause - Reg."
+    return subjectLine to combinedBodyClause
   }
 
   fun fromLeaveRecord(
@@ -606,7 +816,15 @@ object OfficialLeaveDocumentEngine {
       joiningDateIso = joinDate,
       joiningSession = workflow?.joiningSession?.takeIf { it == "FN" || it == "AN" } ?: "FN",
       clinicalWardNote = workflow?.workflowNotes?.takeIf { it.isNotBlank() }
-        ?: record.notes.ifBlank { "OPD, Inpatient Ward Rounds & Emergency Duty coverage arranged." }
+        ?: record.notes.ifBlank { "OPD, Inpatient Ward Rounds & Emergency Duty coverage arranged." },
+      assignedLeaveItems = listOf(
+        AssignedLeaveDayItem(
+          dateIso = record.dateIso,
+          categoryCode = record.category.name,
+          isHalfDay = record.isHalfDay,
+          pairedGhDateIso = record.pairedDateIso
+        )
+      )
     )
   }
 
@@ -622,6 +840,14 @@ object OfficialLeaveDocumentEngine {
     val ifhrmsId = com.example.ui.HodProfileSettingsStore.getIfhrmsId(context)
     val joinDate = JoiningReportAndShareGenerator.computeDefaultJoiningDateIso(scenario.endDateIso)
     val bridge = scenario.toSmartLeaveBridge()
+    val assignedItems = scenario.dailySteps
+      .filter { it.isLeaveDebit }
+      .map { step ->
+        AssignedLeaveDayItem(
+          dateIso = step.dateIso,
+          categoryCode = step.badgeType
+        )
+      }
 
     return OfficialDocumentRequest(
       mode = mode,
@@ -639,12 +865,100 @@ object OfficialLeaveDocumentEngine {
       relievingOfficerName = "Duty Assistant / Associate Professor ($department)",
       joiningDateIso = joinDate,
       joiningSession = "FN",
-      clinicalWardNote = scenario.whyCommonsenseSummary
+      clinicalWardNote = scenario.whyCommonsenseSummary,
+      assignedLeaveItems = assignedItems
+    )
+  }
+
+  fun fromAiRecommendation(
+    context: Context,
+    rec: AiLeaveRecommendation,
+    mode: OfficialDocumentMode = OfficialDocumentMode.FORMAL_LEAVE_APPLICATION
+  ): OfficialDocumentRequest {
+    val officerName = com.example.ui.HodProfileSettingsStore.getOfficerName(context)
+    val designation = com.example.ui.HodProfileSettingsStore.getDesignation(context)
+    val department = com.example.ui.HodProfileSettingsStore.getDepartment(context)
+    val college = com.example.ui.HodProfileSettingsStore.getCollege(context)
+    val ifhrmsId = com.example.ui.HodProfileSettingsStore.getIfhrmsId(context)
+    val joinDate = JoiningReportAndShareGenerator.computeDefaultJoiningDateIso(rec.endDateIso)
+
+    val assignedItems = rec.dailyPlan
+      .filter { it.creditType.uppercase(Locale.US) in setOf("CL", "HALF_CL", "RH", "COL", "EL", "ML", "SCL") }
+      .map { step ->
+        AssignedLeaveDayItem(
+          dateIso = step.dateIso,
+          categoryCode = step.creditType.uppercase(Locale.US),
+          isHalfDay = step.creditType.equals("HALF_CL", ignoreCase = true)
+        )
+      }
+
+    return OfficialDocumentRequest(
+      mode = mode,
+      officerName = officerName,
+      designation = designation,
+      department = department,
+      institution = college,
+      ifhrmsId = ifhrmsId,
+      leaveTitle = rec.title,
+      leaveCategoryLabel = rec.creditMixSummary,
+      startDateIso = rec.startDateIso,
+      endDateIso = rec.endDateIso,
+      totalDaysCount = "${rec.totalDaysOff} Days (${rec.tnRuleComplianceCheck})",
+      creditBreakdownSummary = rec.creditMixSummary,
+      relievingOfficerName = "Duty Assistant / Associate Professor ($department)",
+      joiningDateIso = joinDate,
+      joiningSession = "FN",
+      clinicalWardNote = rec.whyOptimalForHod,
+      assignedLeaveItems = assignedItems
+    )
+  }
+
+  fun fromAssignedDates(
+    context: Context,
+    title: String,
+    startDateIso: String,
+    endDateIso: String,
+    totalDaysOff: Int,
+    assignedItems: List<AssignedLeaveDayItem>,
+    mode: OfficialDocumentMode = OfficialDocumentMode.FORMAL_LEAVE_APPLICATION
+  ): OfficialDocumentRequest {
+    val officerName = com.example.ui.HodProfileSettingsStore.getOfficerName(context)
+    val designation = com.example.ui.HodProfileSettingsStore.getDesignation(context)
+    val department = com.example.ui.HodProfileSettingsStore.getDepartment(context)
+    val college = com.example.ui.HodProfileSettingsStore.getCollege(context)
+    val ifhrmsId = com.example.ui.HodProfileSettingsStore.getIfhrmsId(context)
+    val joinDate = JoiningReportAndShareGenerator.computeDefaultJoiningDateIso(endDateIso)
+    val summaryMix = assignedItems
+      .groupBy { normalizeCategoryCode(it.categoryCode) }
+      .entries
+      .joinToString(" + ") { (cat, list) -> "${list.size} $cat" }
+      .ifBlank { "1 CL" }
+
+    return OfficialDocumentRequest(
+      mode = mode,
+      officerName = officerName,
+      designation = designation,
+      department = department,
+      institution = college,
+      ifhrmsId = ifhrmsId,
+      leaveTitle = title,
+      leaveCategoryLabel = summaryMix,
+      startDateIso = startDateIso,
+      endDateIso = endDateIso,
+      totalDaysCount = "$totalDaysOff Days",
+      creditBreakdownSummary = summaryMix,
+      relievingOfficerName = "Duty Assistant / Associate Professor ($department)",
+      joiningDateIso = joinDate,
+      joiningSession = "FN",
+      clinicalWardNote = "OPD, Inpatient Ward Rounds & Emergency Duty coverage arranged.",
+      assignedLeaveItems = assignedItems
     )
   }
 
   /**
    * Generates a crisp, ready-to-send WhatsApp / Clipboard memo tailored to the selected document mode.
+   * For FORMAL_LEAVE_APPLICATION, returns the exact clean Leave Letter format so sharing to WhatsApp
+   * sends the ready-to-submit leave letter directly.
    */
   fun generateWhatsAppMemoText(req: OfficialDocumentRequest): String {
     val dateRange = if (req.startDateIso == req.endDateIso) {
@@ -657,24 +971,7 @@ object OfficialLeaveDocumentEngine {
     )
 
     return when (req.mode) {
-      OfficialDocumentMode.FORMAL_LEAVE_APPLICATION -> buildString {
-        appendLine("*OFFICIAL LEAVE / PERMISSION INTIMATION*")
-        appendLine("*${req.institution}*")
-        appendLine("━━━━━━━━━━━━━━━━━━━━━━")
-        appendLine("• *Officer:* ${req.officerName} (${req.designation}, ${req.department})")
-        if (req.ifhrmsId.isNotBlank()) appendLine("• *IFHRMS ID:* ${req.ifhrmsId}")
-        appendLine("• *Leave Applied:* ${req.leaveTitle}")
-        appendLine("• *Period:* $dateRange (${req.totalDaysCount})")
-        appendLine("• *Quota Debit:* ${req.creditBreakdownSummary}")
-        if (req.pairedGhDateIso.isNotBlank()) {
-          appendLine("• *In-Lieu GH Duty Worked:* ${formatDateFriendly(req.pairedGhDateIso)} (≤180d Rule)")
-        }
-        appendLine("• *Relieving In-Charge:* ${req.relievingOfficerName}")
-        appendLine("• *Duty Resumption:* $joinDateStr (${req.joiningSession})")
-        appendLine("• *Clinical Arrangement:* ${req.clinicalWardNote}")
-        appendLine("• *Statutory Rule:* TN Leave Rules, 1933 & FR Annexure VII (≤10d continuous ceiling verified)")
-        append("Submitted for kind perusal & sanction.")
-      }
+      OfficialDocumentMode.FORMAL_LEAVE_APPLICATION -> generateFormalLetterBodyText(req)
 
       OfficialDocumentMode.CHARGE_HANDOVER_MEMO -> buildString {
         appendLine("*CLINICAL & WARD CHARGE-HANDOVER MEMO*")
@@ -714,10 +1011,18 @@ object OfficialLeaveDocumentEngine {
   }
 
   /**
-   * Generates a formal Tamil Nadu Medical Service A4 Letterhead text body for preview & clipboard.
+   * Generates the formal leave letter body text matching the exact uploaded Casual_Leave_Letter_419f0797.pdf template
+   * dynamically populated with the officer's assigned leave dates and leave categories.
    */
   fun generateFormalLetterBodyText(req: OfficialDocumentRequest): String {
-    val todayStr = LocalDate.now().format(DateTimeFormatter.ofPattern("dd.MM.yyyy", Locale.ENGLISH))
+    val todayDotStr = LocalDate.now().format(dotDateFmt)
+    val leaveYear = req.startDateIso.trim().take(4).takeIf { it.length == 4 && it.all(Char::isDigit) }
+      ?: LocalDate.now().year.toString()
+    val refLine = req.sanctionOrderRef.takeIf { it.isNotBlank() } ?: "...../Psy/GECH/$leaveYear"
+    val deptFull = formatDepartmentWithPrefix(req.department)
+    val cleanInst = formatCleanInstitutionName(req.institution)
+    val (subjectLine, bodyLeaveClause) = buildTemplateSubjectAndBodyClause(req)
+
     val dateRange = if (req.startDateIso == req.endDateIso) {
       formatDateFriendly(req.startDateIso)
     } else {
@@ -730,52 +1035,42 @@ object OfficialLeaveDocumentEngine {
 
     return when (req.mode) {
       OfficialDocumentMode.FORMAL_LEAVE_APPLICATION -> buildString {
-        appendLine(req.mode.pdfHeaderTitle)
-        appendLine("TAMIL NADU MEDICAL EDUCATION SERVICE")
-        appendLine("══════════════════════════════════════════════")
-        appendLine("Date: $todayStr")
+        appendLine("Ref: $refLine")
+        appendLine("Date: $todayDotStr")
+        appendLine("Place: ${req.placeLine}")
         appendLine()
-        appendLine("From:")
-        appendLine("  ${req.officerName}")
-        appendLine("  ${req.designation}, ${req.department}")
-        appendLine("  ${req.institution}")
-        if (req.ifhrmsId.isNotBlank()) appendLine("  IFHRMS / Service ID: ${req.ifhrmsId}")
+        appendLine("From")
+        appendLine(req.officerName)
+        appendLine("${req.designation}, $deptFull")
+        appendLine(cleanInst)
+        appendLine(req.districtLine)
         appendLine()
-        appendLine("To:")
-        appendLine("  The Dean / Head of Institution,")
-        appendLine("  ${req.institution}")
+        appendLine("To")
+        appendLine("The Dean")
+        appendLine(cleanInst)
+        appendLine(req.districtLine)
         appendLine()
-        appendLine("Respected Sir / Madam,")
+        appendLine(subjectLine)
         appendLine()
-        appendLine("Sub: Establishment – TN Medical Service – Request for grant of ${req.leaveTitle} ($dateRange) and permission to prefix/suffix public holidays – Reg.")
-        appendLine("Ref: Tamil Nadu Leave Rules, 1933 & Fundamental Rules Annexure VII.")
+        appendLine("Respected Sir/Madam,")
         appendLine()
-        appendLine("I have the honour to request sanction of ${req.leaveCategoryLabel} for ${req.totalDaysCount} covering the period $dateRange (${req.creditBreakdownSummary}).")
-        if (req.pairedGhDateIso.isNotBlank()) {
-          appendLine()
-          appendLine("Compensatory Off Pairing Note: This Compensatory Off Leave is availed in lieu of official Government Holiday hospital turn duty performed on ${formatDateFriendly(req.pairedGhDateIso)}, strictly within the 180-day statutory validity window.")
-        }
+        appendLine("I request you to kindly grant me $bodyLeaveClause due to ${req.leaveReasonText.ifBlank { "personal reasons" }}. I will make the necessary arrangements to ensure that my duties are covered during my absence.")
         appendLine()
-        appendLine("Clinical Charge Arrangement: During my absence, ${req.relievingOfficerName} will hold clinical charge of OPD, Inpatient Wards, and Emergency calls (${req.clinicalWardNote}). I shall resume duty on $joinDateStr ($sessionLong).")
-        appendLine()
-        appendLine("Thanking you,")
         appendLine("Yours faithfully,")
         appendLine()
-        appendLine("(${req.officerName})")
-        appendLine("${req.designation} • ${req.department}")
-        appendLine()
-        appendLine("Relieving Officer Signature: ____________________ (${req.relievingOfficerName})")
-        appendLine("Sanctioning Authority / Dean: ____________________")
+        appendLine("[Signature]")
+        appendLine(req.officerName)
+        appendLine("${req.designation}, $deptFull")
       }.trim()
 
       OfficialDocumentMode.CHARGE_HANDOVER_MEMO -> buildString {
         appendLine(req.mode.pdfHeaderTitle)
         appendLine("TAMIL NADU MEDICAL EDUCATION SERVICE")
         appendLine("══════════════════════════════════════════════")
-        appendLine("Date: $todayStr")
+        appendLine("Date: $todayDotStr")
         appendLine()
-        appendLine("DEPARTMENT: ${req.department}")
-        appendLine("INSTITUTION: ${req.institution}")
+        appendLine("DEPARTMENT: $deptFull")
+        appendLine("INSTITUTION: $cleanInst")
         appendLine()
         appendLine("1. Handing Over Medical Officer : ${req.officerName} (${req.designation})")
         appendLine("2. Relieving Medical Officer    : ${req.relievingOfficerName}" +
@@ -801,39 +1096,38 @@ object OfficialLeaveDocumentEngine {
         appendLine()
         appendLine("From:")
         appendLine("  ${req.officerName}")
-        appendLine("  ${req.designation}, ${req.department}")
-        appendLine("  ${req.institution}")
-        if (req.ifhrmsId.isNotBlank()) appendLine("  IFHRMS / Service ID: ${req.ifhrmsId}")
+        appendLine("  ${req.designation}, $deptFull")
+        appendLine("  $cleanInst")
         appendLine()
         appendLine("To:")
-        appendLine("  The Dean / Medical Superintendent,")
-        appendLine("  ${req.institution}")
+        appendLine("  The Dean,")
+        appendLine("  $cleanInst")
+        appendLine("  ${req.districtLine}")
         appendLine()
-        appendLine("Respected Sir / Madam,")
+        appendLine("Respected Sir/Madam,")
         appendLine()
         appendLine("Sub: Establishment – TN Medical Service – Return to duty after availing ${req.leaveTitle} – Joining Report submitted – Reg.")
         appendLine("Ref: ${req.sanctionOrderRef.ifBlank { "Leave Application & Sanction for $dateRange" }}")
         appendLine()
-        appendLine("With reference to the above, I have the honour to report myself for duty on the $sessionLong of $joinDateStr after availing ${req.leaveCategoryLabel} ($dateRange • ${req.creditBreakdownSummary}).")
+        appendLine("With reference to the above, I have the honour to report myself for duty on the $sessionLong of $joinDateStr after availing $bodyLeaveClause.")
         if (req.pairedGhDateIso.isNotBlank()) {
-          appendLine("In-Lieu GH Duty Reference: Paired against Government Holiday duty performed on ${formatDateFriendly(req.pairedGhDateIso)}.")
+          appendLine("In-Lieu GH Duty Reference: Paired against Government Holiday duty performed on ${formatDotDate(req.pairedGhDateIso)}.")
         }
         appendLine()
         appendLine("I have assumed full clinical, OPD, inpatient ward, and administrative charges from ${req.relievingOfficerName}. Kindly accept my joining report and record the same in the Service Register / IFHRMS portal.")
         appendLine()
         appendLine("Yours faithfully,")
         appendLine()
-        appendLine("(${req.officerName})")
-        appendLine("${req.designation} • ${req.department}")
-        appendLine()
-        appendLine("Forwarded & Countersigned by HOD / Dean: ____________________")
+        appendLine(req.officerName)
+        appendLine("${req.designation}, $deptFull")
       }.trim()
     }
   }
 
   /**
-   * Renders an authentic, print-ready A4 Official PDF Document with institutional crest banner,
-   * metadata table, structured particulars box, and 3-column signature block, then opens Android's PDF share/print chooser.
+   * Renders an authentic, print-ready A4 Official PDF Document.
+   * When req.mode == FORMAL_LEAVE_APPLICATION, renders the EXACT clean white A4 Serif layout
+   * from the user's uploaded Casual_Leave_Letter_419f0797.pdf template.
    */
   fun exportAndShareOfficialA4Pdf(
     context: Context,
@@ -842,204 +1136,22 @@ object OfficialLeaveDocumentEngine {
     return runCatching {
       val a4Width = 595
       val a4Height = 842
-      val marginH = 38f
-      val contentW = a4Width - (marginH * 2f)
 
       val pdf = PdfDocument()
       val page = pdf.startPage(PdfDocument.PageInfo.Builder(a4Width, a4Height, 1).create())
       val canvas: Canvas = page.canvas
-      val paint = Paint(Paint.ANTI_ALIAS_FLAG)
 
-      val navyHeader = Color.rgb(10, 37, 64)
-      val emeraldAccent = Color.rgb(5, 150, 105)
-      val slateDark = Color.rgb(30, 41, 59)
-      val slateMuted = Color.rgb(100, 116, 139)
-      val boxBg = Color.rgb(241, 245, 249)
-      val borderLight = Color.rgb(203, 213, 225)
-
-      // 1. Institutional Top Navy Letterhead Banner
-      paint.color = navyHeader
-      canvas.drawRoundRect(RectF(marginH, 30f, a4Width - marginH, 114f), 10f, 10f, paint)
-      paint.color = emeraldAccent
-      canvas.drawRoundRect(RectF(marginH, 30f, a4Width - marginH, 36f), 4f, 4f, paint)
-
-      val centerX = a4Width / 2f
-      paint.textAlign = Paint.Align.CENTER
-      paint.color = Color.rgb(110, 231, 183)
-      paint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-      paint.textSize = 8.2f
-      canvas.drawText("GOVERNMENT OF TAMIL NADU • DIRECTORATE OF MEDICAL EDUCATION & RESEARCH", centerX, 52f, paint)
-
-      paint.color = Color.WHITE
-      paint.typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
-      paint.textSize = 11.5f
-      canvas.drawText(req.institution.uppercase(Locale.ENGLISH).take(66), centerX, 70f, paint)
-
-      paint.color = Color.rgb(224, 242, 254)
-      paint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-      paint.textSize = 10.2f
-      canvas.drawText(req.mode.pdfHeaderTitle, centerX, 88f, paint)
-
-      val todayFmt = LocalDate.now().format(DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.ENGLISH))
-      paint.color = Color.rgb(186, 230, 253)
-      paint.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
-      paint.textSize = 7.8f
-      val refDisplay = req.sanctionOrderRef.ifBlank { "GEMCH/${req.department.take(5).uppercase()}/${req.startDateIso}" }
-      canvas.drawText("Ref: $refDisplay • Generated: $todayFmt • IFHRMS: ${req.ifhrmsId.ifBlank { "TNMS" }}", centerX, 103f, paint)
-
-      // 2. Structured Summary Table Box
-      var y = 132f
-      val summaryRect = RectF(marginH, y, a4Width - marginH, y + 112f)
-      paint.textAlign = Paint.Align.LEFT
-      paint.style = Paint.Style.FILL
-      paint.color = boxBg
-      canvas.drawRoundRect(summaryRect, 8f, 8f, paint)
-      paint.style = Paint.Style.STROKE
-      paint.strokeWidth = 1f
-      paint.color = borderLight
-      canvas.drawRoundRect(summaryRect, 8f, 8f, paint)
-      paint.style = Paint.Style.FILL
-
-      val dateRangeStr = if (req.startDateIso == req.endDateIso) {
-        formatDateFriendly(req.startDateIso)
+      if (req.mode == OfficialDocumentMode.FORMAL_LEAVE_APPLICATION) {
+        drawExactTemplateLeaveLetterPdf(canvas, a4Width, a4Height, req)
       } else {
-        "${formatDateFriendly(req.startDateIso)} → ${formatDateFriendly(req.endDateIso)}"
+        drawAdministrativeMemoOrJoiningPdf(canvas, a4Width, a4Height, req)
       }
-      val joinDateStr = formatDateFriendly(
-        req.joiningDateIso.ifBlank { JoiningReportAndShareGenerator.computeDefaultJoiningDateIso(req.endDateIso) }
-      )
-
-      val rows = listOf(
-        "Medical Officer & Cadre" to "${req.officerName} — ${req.designation} (${req.department})",
-        "Leave / Bridge Particulars" to "${req.leaveTitle} • ${req.totalDaysCount}",
-        "Effective Dates & Quota" to "$dateRangeStr • ${req.creditBreakdownSummary}",
-        "Relieving Medical Officer" to "${req.relievingOfficerName}${if (req.relievingContact.isNotBlank()) " (${req.relievingContact})" else ""}",
-        "Return / Joining Schedule" to "$joinDateStr (${req.joiningSession} Session)" +
-          if (req.pairedGhDateIso.isNotBlank()) " • Paired GH Worked: ${req.pairedGhDateIso}" else ""
-      )
-
-      var rowY = y + 18f
-      rows.forEach { (k, v) ->
-        paint.color = slateMuted
-        paint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-        paint.textSize = 8.2f
-        canvas.drawText("$k:", marginH + 12f, rowY, paint)
-
-        paint.color = slateDark
-        paint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
-        paint.textSize = 8.8f
-        canvas.drawText(v.take(78), marginH + 142f, rowY, paint)
-        rowY += 19f
-      }
-
-      y = summaryRect.bottom + 22f
-
-      // 3. Formal Letter Body Paragraph Section
-      val bodyText = generateFormalLetterBodyText(req)
-      val bodyLines = bodyText.lines().drop(3) // skip text-only header since we drew the graphical crest
-      val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = slateDark
-        textSize = 10.2f
-        typeface = Typeface.create(Typeface.SERIF, Typeface.NORMAL)
-      }
-      val boldPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = navyHeader
-        textSize = 10.2f
-        typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
-      }
-
-      bodyLines.forEach { line ->
-        if (line.isBlank()) {
-          y += 10f
-        } else {
-          val activePaint = if (
-            line.startsWith("Sub:") ||
-            line.startsWith("Ref:") ||
-            line.startsWith("From:") ||
-            line.startsWith("To:") ||
-            line.startsWith("CLINICAL") ||
-            line.startsWith("Compensatory Off") ||
-            line.startsWith("Clinical Charge")
-          ) boldPaint else bodyPaint
-
-          val words = line.split(" ")
-          var currentLine = ""
-          for (w in words) {
-            val candidate = if (currentLine.isEmpty()) w else "$currentLine $w"
-            if (activePaint.measureText(candidate) <= contentW - 12f) {
-              currentLine = candidate
-            } else {
-              canvas.drawText(currentLine, marginH + 4f, y, activePaint)
-              y += 15.5f
-              currentLine = w
-            }
-          }
-          if (currentLine.isNotEmpty()) {
-            canvas.drawText(currentLine, marginH + 4f, y, activePaint)
-            y += 15.5f
-          }
-        }
-      }
-
-      // 4. Bottom 3-Column Official Countersignature Box
-      val sigTop = maxOf(y + 18f, a4Height - 138f).coerceAtMost(a4Height - 126f)
-      val sigRect = RectF(marginH, sigTop, a4Width - marginH, sigTop + 82f)
-      paint.style = Paint.Style.FILL
-      paint.color = Color.rgb(248, 250, 252)
-      canvas.drawRoundRect(sigRect, 8f, 8f, paint)
-      paint.style = Paint.Style.STROKE
-      paint.strokeWidth = 0.9f
-      paint.color = borderLight
-      canvas.drawRoundRect(sigRect, 8f, 8f, paint)
-      paint.style = Paint.Style.FILL
-
-      paint.color = navyHeader
-      paint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-      paint.textSize = 7.5f
-      canvas.drawText(
-        "STATUTORY VERIFICATION & COUNTERSIGNATURE (TAMIL NADU LEAVE RULES, 1933 / FR ANNEXURE VII):",
-        marginH + 12f,
-        sigTop + 15f,
-        paint
-      )
-
-      val colW = contentW / 3f
-      val sigLineY = sigTop + 58f
-      val sigCols = listOf(
-        req.officerName.take(28) to "Applicant Medical Officer",
-        req.relievingOfficerName.take(28) to "Relieving Officer In-Charge",
-        "Head of Dept. / The Dean" to req.institution.take(30)
-      )
-      sigCols.forEachIndexed { idx, (line1, line2) ->
-        val left = marginH + (idx * colW) + 12f
-        paint.color = borderLight
-        canvas.drawLine(left, sigLineY - 12f, left + colW - 24f, sigLineY - 12f, paint)
-        paint.color = slateDark
-        paint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-        paint.textSize = 7.8f
-        canvas.drawText(line1, left, sigLineY, paint)
-        paint.color = slateMuted
-        paint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
-        paint.textSize = 7f
-        canvas.drawText(line2, left, sigLineY + 11f, paint)
-      }
-
-      // Footer
-      val footerY = a4Height - 20f
-      paint.color = slateMuted
-      paint.textSize = 7f
-      canvas.drawText(
-        "TN MedLeave Pro • Official A4 Administrative Document (${req.mode.shortTab}) • ${req.institution.take(48)}",
-        marginH,
-        footerY,
-        paint
-      )
 
       pdf.finishPage(page)
 
       val exportDir = File(context.cacheDir, "exports").apply { if (!exists()) mkdirs() }
       val safeSlug = "${req.mode.name}_${req.startDateIso}".replace(Regex("[^a-zA-Z0-9_-]"), "_").take(48)
-      val outFile = File(exportDir, "TN_MedLeave_${safeSlug}.pdf")
+      val outFile = File(exportDir, "Casual_Leave_Letter_${safeSlug}.pdf")
       FileOutputStream(outFile).use { pdf.writeTo(it) }
       pdf.close()
 
@@ -1048,15 +1160,235 @@ object OfficialLeaveDocumentEngine {
         type = "application/pdf"
         putExtra(Intent.EXTRA_STREAM, uri)
         putExtra(Intent.EXTRA_SUBJECT, "${req.mode.title} — ${req.officerName} (${req.startDateIso})")
-        putExtra(Intent.EXTRA_TEXT, generateWhatsAppMemoText(req))
+        putExtra(Intent.EXTRA_TEXT, generateFormalLetterBodyText(req))
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
       }
-      val chooser = Intent.createChooser(shareIntent, "Share / Print Official A4 PDF (${req.mode.shortTab})").apply {
+      val chooser = Intent.createChooser(shareIntent, "Share / Print Official Leave Letter PDF").apply {
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
       }
       context.startActivity(chooser)
       outFile
     }
+  }
+
+  /**
+   * Draws the exact clean A4 Leave Letter template matching Casual_Leave_Letter_419f0797.pdf:
+   *  - Pure white A4 page, black Serif typography (Times/Georgia style)
+   *  - Top-right: Ref: ...../Psy/GECH/<YEAR>, Date: DD.MM.YYYY, Place: Perundurai
+   *  - Left: From (Bold) + Officer details
+   *  - Left: To (Bold) + The Dean + Institution details
+   *  - Bold Subject line: Sub. Request for <dynamic assigned leave days & types> - Reg.
+   *  - Salutation & Body paragraph
+   *  - Bottom-right: Yours faithfully, [Signature], Bold Officer Name, Designation & Department
+   */
+  private fun drawExactTemplateLeaveLetterPdf(
+    canvas: Canvas,
+    a4Width: Int,
+    a4Height: Int,
+    req: OfficialDocumentRequest
+  ) {
+    // Pure white page background
+    canvas.drawColor(Color.WHITE)
+
+    val leftMargin = 60f
+    val rightMargin = a4Width - 60f
+    val contentWidth = rightMargin - leftMargin
+    val lineHeight = 19f
+
+    val serifRegular = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      color = Color.BLACK
+      textSize = 12f
+      typeface = Typeface.create(Typeface.SERIF, Typeface.NORMAL)
+    }
+    val serifBold = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      color = Color.BLACK
+      textSize = 12f
+      typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+    }
+
+    val todayDotStr = LocalDate.now().format(dotDateFmt)
+    val leaveYear = req.startDateIso.trim().take(4).takeIf { it.length == 4 && it.all(Char::isDigit) }
+      ?: LocalDate.now().year.toString()
+    val refLine = req.sanctionOrderRef.takeIf { it.isNotBlank() } ?: "...../Psy/GECH/$leaveYear"
+    val deptFull = formatDepartmentWithPrefix(req.department)
+    val cleanInst = formatCleanInstitutionName(req.institution)
+    val (subjectLine, bodyLeaveClause) = buildTemplateSubjectAndBodyClause(req)
+
+    // 1. Top-Right Block (Ref / Date / Place)
+    serifRegular.textAlign = Paint.Align.RIGHT
+    var y = 72f
+    canvas.drawText("Ref: $refLine", rightMargin, y, serifRegular)
+    y += lineHeight
+    canvas.drawText("Date: $todayDotStr", rightMargin, y, serifRegular)
+    y += lineHeight
+    canvas.drawText("Place: ${req.placeLine}", rightMargin, y, serifRegular)
+
+    // 2. From Block (Left-Aligned)
+    serifRegular.textAlign = Paint.Align.LEFT
+    serifBold.textAlign = Paint.Align.LEFT
+    y = 148f
+    canvas.drawText("From", leftMargin, y, serifBold)
+    y += lineHeight
+    canvas.drawText(req.officerName, leftMargin, y, serifRegular)
+    y += lineHeight
+    canvas.drawText("${req.designation}, $deptFull", leftMargin, y, serifRegular)
+    y += lineHeight
+    canvas.drawText(cleanInst, leftMargin, y, serifRegular)
+    y += lineHeight
+    canvas.drawText(req.districtLine, leftMargin, y, serifRegular)
+
+    // 3. To Block (Left-Aligned)
+    y += 30f
+    canvas.drawText("To", leftMargin, y, serifBold)
+    y += lineHeight
+    canvas.drawText("The Dean", leftMargin, y, serifRegular)
+    y += lineHeight
+    canvas.drawText(cleanInst, leftMargin, y, serifRegular)
+    y += lineHeight
+    canvas.drawText(req.districtLine, leftMargin, y, serifRegular)
+
+    // 4. Subject Line (Bold, Word-Wrapped)
+    y += 32f
+    y = drawWrappedParagraph(
+      canvas = canvas,
+      text = subjectLine,
+      left = leftMargin,
+      startY = y,
+      maxWidth = contentWidth,
+      lineSpacing = lineHeight,
+      paint = serifBold
+    )
+
+    // 5. Salutation
+    y += 18f
+    canvas.drawText("Respected Sir/Madam,", leftMargin, y, serifRegular)
+
+    // 6. Body Paragraph
+    y += 28f
+    val bodyParagraph = "I request you to kindly grant me $bodyLeaveClause due to ${req.leaveReasonText.ifBlank { "personal reasons" }}. I will make the necessary arrangements to ensure that my duties are covered during my absence."
+    y = drawWrappedParagraph(
+      canvas = canvas,
+      text = bodyParagraph,
+      left = leftMargin,
+      startY = y,
+      maxWidth = contentWidth,
+      lineSpacing = lineHeight,
+      paint = serifRegular
+    )
+
+    // 7. Bottom-Right Sign-off Block (matching Casual_Leave_Letter_419f0797.pdf)
+    val sigStartY = maxOf(y + 150f, 650f).coerceAtMost(a4Height - 130f)
+    serifRegular.textAlign = Paint.Align.RIGHT
+    serifBold.textAlign = Paint.Align.RIGHT
+
+    canvas.drawText("Yours faithfully,", rightMargin, sigStartY, serifRegular)
+    val sigLabelY = sigStartY + 46f
+    canvas.drawText("[Signature]", rightMargin, sigLabelY, serifRegular)
+    val nameY = sigLabelY + lineHeight
+    canvas.drawText(req.officerName, rightMargin, nameY, serifBold)
+    val desigY = nameY + lineHeight
+    canvas.drawText("${req.designation}, $deptFull", rightMargin, desigY, serifRegular)
+  }
+
+  private fun drawWrappedParagraph(
+    canvas: Canvas,
+    text: String,
+    left: Float,
+    startY: Float,
+    maxWidth: Float,
+    lineSpacing: Float,
+    paint: Paint
+  ): Float {
+    var y = startY
+    val words = text.split(" ")
+    var currentLine = ""
+    for (w in words) {
+      val candidate = if (currentLine.isEmpty()) w else "$currentLine $w"
+      if (paint.measureText(candidate) <= maxWidth) {
+        currentLine = candidate
+      } else {
+        canvas.drawText(currentLine, left, y, paint)
+        y += lineSpacing
+        currentLine = w
+      }
+    }
+    if (currentLine.isNotEmpty()) {
+      canvas.drawText(currentLine, left, y, paint)
+      y += lineSpacing
+    }
+    return y
+  }
+
+  private fun drawAdministrativeMemoOrJoiningPdf(
+    canvas: Canvas,
+    a4Width: Int,
+    a4Height: Int,
+    req: OfficialDocumentRequest
+  ) {
+    val marginH = 38f
+    val contentW = a4Width - (marginH * 2f)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    val navyHeader = Color.rgb(10, 37, 64)
+    val emeraldAccent = Color.rgb(5, 150, 105)
+    val slateDark = Color.rgb(30, 41, 59)
+    val slateMuted = Color.rgb(100, 116, 139)
+
+    canvas.drawColor(Color.WHITE)
+
+    paint.color = navyHeader
+    canvas.drawRoundRect(RectF(marginH, 30f, a4Width - marginH, 106f), 10f, 10f, paint)
+    paint.color = emeraldAccent
+    canvas.drawRoundRect(RectF(marginH, 30f, a4Width - marginH, 36f), 4f, 4f, paint)
+
+    val centerX = a4Width / 2f
+    paint.textAlign = Paint.Align.CENTER
+    paint.color = Color.WHITE
+    paint.typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+    paint.textSize = 11.5f
+    canvas.drawText(formatCleanInstitutionName(req.institution).uppercase(Locale.ENGLISH), centerX, 64f, paint)
+
+    paint.color = Color.rgb(224, 242, 254)
+    paint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+    paint.textSize = 10f
+    canvas.drawText(req.mode.pdfHeaderTitle, centerX, 86f, paint)
+
+    var y = 132f
+    val bodyLines = generateFormalLetterBodyText(req).lines().drop(3)
+    val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      color = slateDark
+      textSize = 11f
+      typeface = Typeface.create(Typeface.SERIF, Typeface.NORMAL)
+    }
+    val boldPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      color = Color.BLACK
+      textSize = 11f
+      typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+    }
+
+    bodyLines.forEach { line ->
+      if (line.isBlank()) {
+        y += 12f
+      } else {
+        val activePaint = if (
+          line.startsWith("Sub") ||
+          line.startsWith("Ref:") ||
+          line.startsWith("From") ||
+          line.startsWith("To") ||
+          line.startsWith("CLINICAL")
+        ) boldPaint else bodyPaint
+        y = drawWrappedParagraph(canvas, line, marginH + 4f, y, contentW - 8f, 17f, activePaint)
+      }
+    }
+
+    paint.textAlign = Paint.Align.LEFT
+    paint.color = slateMuted
+    paint.textSize = 7.5f
+    canvas.drawText(
+      "TN MedLeave Pro • Official A4 Administrative Document (${req.mode.shortTab})",
+      marginH,
+      a4Height - 20f,
+      paint
+    )
   }
 }
 

@@ -58,13 +58,13 @@ class CrossYearBridgeAndDocumentEngineTest {
   }
 
   @Test
-  fun officialDocumentEngine_generatesWhatsAppMemoAndFormalLetterAcrossAllThreeModes() {
+  fun officialDocumentEngine_generatesWhatsAppMemoAndExactTemplateLeaveLetterAcrossModes() {
     val baseReq = OfficialDocumentRequest(
       mode = OfficialDocumentMode.FORMAL_LEAVE_APPLICATION,
-      officerName = "Dr. Kasi, M.D. (Psychiatry)",
-      designation = "Professor & HOD",
-      department = "Psychiatry",
-      institution = "Government Erode Medical College & Hospital",
+      officerName = "Dr. P. Kasikrishnaraja",
+      designation = "Associate Professor",
+      department = "Department of Psychiatry",
+      institution = "Government Erode Medical College and Hospital",
       ifhrmsId = "TNMS-2026-PSY",
       leaveTitle = "Grand Pongal 9-Day Festival Stretch",
       leaveCategoryLabel = "Cross-Year Split-Quota Leave",
@@ -75,18 +75,49 @@ class CrossYearBridgeAndDocumentEngineTest {
       pairedGhDateIso = "2026-11-08",
       relievingOfficerName = "Dr. Aravind (Assoc. Prof)",
       joiningDateIso = "2027-01-18",
-      joiningSession = "FN"
+      joiningSession = "FN",
+      assignedLeaveItems = listOf(
+        AssignedLeaveDayItem(dateIso = "2027-01-14", categoryCode = "RH"),
+        AssignedLeaveDayItem(dateIso = "2027-01-18", categoryCode = "CL")
+      )
     )
 
-    OfficialDocumentMode.entries.forEach { mode ->
+    // Verify FORMAL_LEAVE_APPLICATION follows the exact uploaded Casual_Leave_Letter.pdf template
+    val leaveLetterBody = OfficialLeaveDocumentEngine.generateFormalLetterBodyText(baseReq)
+    val leaveWaText = OfficialLeaveDocumentEngine.generateWhatsAppMemoText(baseReq)
+
+    assertTrue(leaveLetterBody.contains("Ref: ...../Psy/GECH/2027"))
+    assertTrue(leaveLetterBody.contains("Place: Perundurai"))
+    assertTrue(leaveLetterBody.contains("From\nDr. P. Kasikrishnaraja\nAssociate Professor, Department of Psychiatry\nGovernment Erode Medical College and Hospital\nPerundurai, Erode District"))
+    assertTrue(leaveLetterBody.contains("To\nThe Dean\nGovernment Erode Medical College and Hospital\nPerundurai, Erode District"))
+    assertTrue(leaveLetterBody.contains("Sub. Request for one day of restricted holiday leave on 14.01.2027 and one day of casual leave on 18.01.2027 - Reg."))
+    assertTrue(leaveLetterBody.contains("I request you to kindly grant me one day of restricted holiday leave on 14.01.2027 and one day of casual leave on 18.01.2027 due to personal reasons. I will make the necessary arrangements to ensure that my duties are covered during my absence."))
+    assertTrue(leaveLetterBody.contains("Yours faithfully,"))
+    assertEquals(leaveLetterBody, leaveWaText)
+
+    // Verify single-day Casual Leave matches exact template phrase
+    val singleDayClReq = baseReq.copy(
+      startDateIso = "2026-12-24",
+      endDateIso = "2026-12-24",
+      assignedLeaveItems = listOf(AssignedLeaveDayItem(dateIso = "2026-12-24", categoryCode = "CL"))
+    )
+    val singleDayBody = OfficialLeaveDocumentEngine.generateFormalLetterBodyText(singleDayClReq)
+    assertTrue(singleDayBody.contains("Sub. Request for one day of casual leave on 24.12.2026 - Reg."))
+    assertTrue(singleDayBody.contains("I request you to kindly grant me one day of casual leave on 24.12.2026 due to personal reasons."))
+
+    // Verify CHARGE_HANDOVER_MEMO and DUTY_JOINING_REPORT still include their headers and relieving officer details
+    listOf(
+      OfficialDocumentMode.CHARGE_HANDOVER_MEMO,
+      OfficialDocumentMode.DUTY_JOINING_REPORT
+    ).forEach { mode ->
       val req = baseReq.copy(mode = mode)
       val waMemo = OfficialLeaveDocumentEngine.generateWhatsAppMemoText(req)
       val formalBody = OfficialLeaveDocumentEngine.generateFormalLetterBodyText(req)
 
-      assertTrue(waMemo.contains("Dr. Kasi"))
+      assertTrue(waMemo.contains("Dr. P. Kasikrishnaraja"))
       assertTrue(waMemo.contains("Dr. Aravind"))
       assertTrue(formalBody.contains(mode.pdfHeaderTitle))
-      assertTrue(formalBody.contains("Government Erode Medical College & Hospital"))
+      assertTrue(formalBody.contains("Government Erode Medical College and Hospital"))
     }
   }
 

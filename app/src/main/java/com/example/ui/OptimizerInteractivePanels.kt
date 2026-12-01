@@ -1190,29 +1190,9 @@ fun HodSanctionLetterDialog(
 ) {
   val context = LocalContext.current
   val initialRequest = remember(rec.id) {
-    val officerName = HodProfileSettingsStore.getOfficerName(context)
-    val designation = HodProfileSettingsStore.getDesignation(context)
-    val department = HodProfileSettingsStore.getDepartment(context)
-    val college = HodProfileSettingsStore.getCollege(context)
-    val ifhrmsId = HodProfileSettingsStore.getIfhrmsId(context)
-    val joinDate = com.example.domain.JoiningReportAndShareGenerator.computeDefaultJoiningDateIso(rec.endDateIso)
-    com.example.domain.OfficialDocumentRequest(
-      mode = com.example.domain.OfficialDocumentMode.FORMAL_LEAVE_APPLICATION,
-      officerName = officerName,
-      designation = designation,
-      department = department,
-      institution = college,
-      ifhrmsId = ifhrmsId,
-      leaveTitle = rec.title,
-      leaveCategoryLabel = rec.creditMixSummary,
-      startDateIso = rec.startDateIso,
-      endDateIso = rec.endDateIso,
-      totalDaysCount = "${rec.totalDaysOff} Days (${rec.tnRuleComplianceCheck})",
-      creditBreakdownSummary = rec.creditMixSummary,
-      relievingOfficerName = "Duty Assistant / Associate Professor ($department)",
-      joiningDateIso = joinDate,
-      joiningSession = "FN",
-      clinicalWardNote = rec.whyOptimalForHod
+    com.example.domain.OfficialLeaveDocumentEngine.fromAiRecommendation(
+      context = context,
+      rec = rec
     )
   }
 

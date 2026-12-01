@@ -1270,6 +1270,7 @@ fun CrossYearPongalBridgeDialog(
  *      1. Send WhatsApp / Copy Memo
  *      2. Export Official A4 PDF Letterhead
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun OfficialLeaveDocumentStudioDialog(
   initialRequest: OfficialDocumentRequest,
@@ -1285,6 +1286,27 @@ fun OfficialLeaveDocumentStudioDialog(
   var clinicalNote by remember(initialRequest) { mutableStateOf(initialRequest.clinicalWardNote) }
   var joiningDateIso by remember(initialRequest) { mutableStateOf(initialRequest.joiningDateIso) }
   var joiningSession by remember(initialRequest) { mutableStateOf(initialRequest.joiningSession) }
+  var leaveReason by remember(initialRequest) { mutableStateOf(initialRequest.leaveReasonText.ifBlank { "personal reasons" }) }
+  var editableAssignedItems by remember(initialRequest) {
+    mutableStateOf(
+      initialRequest.assignedLeaveItems.ifEmpty {
+        val cat = when {
+          initialRequest.leaveCategoryLabel.contains("Restricted", ignoreCase = true) -> "RH"
+          initialRequest.leaveCategoryLabel.contains("Compensatory", ignoreCase = true) -> "COL"
+          initialRequest.leaveCategoryLabel.contains("Earned", ignoreCase = true) -> "EL"
+          else -> "CL"
+        }
+        listOf(
+          com.example.domain.AssignedLeaveDayItem(
+            dateIso = initialRequest.startDateIso,
+            categoryCode = cat,
+            isHalfDay = initialRequest.totalDaysCount.contains("0.5"),
+            pairedGhDateIso = initialRequest.pairedGhDateIso
+          )
+        )
+      }
+    )
+  }
   var previewWhatsAppFormat by remember { mutableStateOf(false) }
 
   val currentRequest = remember(
@@ -1293,14 +1315,18 @@ fun OfficialLeaveDocumentStudioDialog(
     relievingOfficer,
     clinicalNote,
     joiningDateIso,
-    joiningSession
+    joiningSession,
+    leaveReason,
+    editableAssignedItems
   ) {
     initialRequest.copy(
       mode = activeMode,
       relievingOfficerName = relievingOfficer.ifBlank { "Senior Duty Assistant Professor (On Rotation)" },
       clinicalWardNote = clinicalNote.ifBlank { "OPD, Inpatient Ward Rounds & Emergency Duty arranged." },
       joiningDateIso = joiningDateIso,
-      joiningSession = joiningSession
+      joiningSession = joiningSession,
+      leaveReasonText = leaveReason.ifBlank { "personal reasons" },
+      assignedLeaveItems = editableAssignedItems
     )
   }
 
@@ -1449,15 +1475,72 @@ fun OfficialLeaveDocumentStudioDialog(
           }
         }
 
-        // 3. Quick Editable Relieving Officer & Clinical Coverage Fields
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-          verticalAlignment = Alignment.CenterVertically
-        ) {
+        // 2b. Assigned Leaves in This Letter (Tap any date chip to cycle CL -> RH -> COL -> EL -> 0.5 CL)
+        if (editableAssignedItems.isNotEmpty()) {
+          Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+              text = "ASSIGNED LEAVES IN LETTER (TAP CHIP TO SWITCH CL / RH / COL / EL):",
+              fontFamily = JetBrainsMonoFontFamily,
+              fontSize = 9.sp,
+              fontWeight = FontWeight.ExtraBold,
+              color = EmeraldOptimal
+            )
+            FlowRow(
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
+              verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+              val cycleOrder = listOf("CL", "RH", "COL", "EL", "HALF_CL")
+              editableAssignedItems.forEachIndexed { idx, item ->
+                val catUpper = if (item.isHalfDay) "HALF_CL" else item.categoryCode.uppercase(Locale.US)
+                val chipAccent = when {
+                  catUpper.startsWith("RH") -> Color(0xFF0D9488)
+                  catUpper.startsWith("COL") -> BadgeColCyan
+                  catUpper.startsWith("EL") -> BadgePlGold
+                  else -> BadgeClGreen
+                }
+                val catDisplay = if (catUpper == "HALF_CL") "0.5 CL" else catUpper
+                Box(
+                  modifier = Modifier
+                    .neumorphicExtruded(
+                      shape = IosSharpBadgeShape,
+                      elevation = 2.dp,
+                      blurRadius = 4.dp,
+                      accentTint = chipAccent,
+                      accentTintAlpha = 0.12f,
+                      borderAlpha = 0.42f,
+                      neu = neu
+                    )
+                    .clickable {
+                      val currentPos = cycleOrder.indexOfFirst { catUpper.startsWith(it) }.takeIf { it >= 0 } ?: 0
+                      val nextCat = cycleOrder[(currentPos + 1) % cycleOrder.size]
+                      editableAssignedItems = editableAssignedItems.toMutableList().also { list ->
+                        list[idx] = item.copy(
+                          categoryCode = if (nextCat == "HALF_CL") "CL" else nextCat,
+                          isHalfDay = nextCat == "HALF_CL"
+                        )
+                      }
+                    }
+                    .padding(horizontal = 10.dp, vertical = 5.dp)
+                    .testTag("assigned_leave_letter_chip_$idx")
+                ) {
+                  Text(
+                    text = "${OfficialLeaveDocumentEngine.formatDotDate(item.dateIso)} • $catDisplay",
+                    fontFamily = JetBrainsMonoFontFamily,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = chipAccent
+                  )
+                }
+              }
+            }
+          }
+        }
+
+        // 3. Quick Editable Reason (for Leave Letter) OR Relieving Officer & Session (for Handover / Joining)
+        if (activeMode == OfficialDocumentMode.FORMAL_LEAVE_APPLICATION) {
           Box(
             modifier = Modifier
-              .weight(1.6f)
+              .fillMaxWidth()
               .neumorphicInset(
                 shape = IosSharpWellShape,
                 depth = 2.dp,
@@ -1466,9 +1549,9 @@ fun OfficialLeaveDocumentStudioDialog(
               )
           ) {
             OutlinedTextField(
-              value = relievingOfficer,
-              onValueChange = { relievingOfficer = it.take(90) },
-              label = { Text("Relieving Medical Officer In-Charge", fontSize = 10.5.sp) },
+              value = leaveReason,
+              onValueChange = { leaveReason = it.take(80) },
+              label = { Text("Leave Reason (e.g. personal reasons)", fontSize = 10.5.sp) },
               singleLine = true,
               shape = IosSharpWellShape,
               colors = OutlinedTextFieldDefaults.colors(
@@ -1480,46 +1563,78 @@ fun OfficialLeaveDocumentStudioDialog(
               modifier = Modifier.fillMaxWidth()
             )
           }
-
-          // FN / AN Session Pill Toggle
+        } else {
           Row(
-            modifier = Modifier.weight(0.75f),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
           ) {
-            listOf("FN", "AN").forEach { sess ->
-              val isChosen = joiningSession == sess
-              Box(
-                modifier = Modifier
-                  .weight(1f)
-                  .then(
-                    if (isChosen) {
-                      Modifier.neumorphicExtruded(
-                        shape = IosSharpBadgeShape,
-                        elevation = 2.dp,
-                        blurRadius = 4.dp,
-                        surfaceColor = EmeraldOptimal,
-                        neu = neu
-                      )
-                    } else {
-                      Modifier.neumorphicInset(
-                        shape = IosSharpBadgeShape,
-                        depth = 1.5.dp,
-                        blurRadius = 3.dp,
-                        neu = neu
-                      )
-                    }
-                  )
-                  .clickable { joiningSession = sess }
-                  .padding(vertical = 12.dp),
-                contentAlignment = Alignment.Center
-              ) {
-                Text(
-                  text = sess,
-                  fontFamily = JetBrainsMonoFontFamily,
-                  fontSize = 11.sp,
-                  fontWeight = FontWeight.ExtraBold,
-                  color = if (isChosen) Color.White else neu.textSecondary
+            Box(
+              modifier = Modifier
+                .weight(1.6f)
+                .neumorphicInset(
+                  shape = IosSharpWellShape,
+                  depth = 2.dp,
+                  blurRadius = 4.dp,
+                  neu = neu
                 )
+            ) {
+              OutlinedTextField(
+                value = relievingOfficer,
+                onValueChange = { relievingOfficer = it.take(90) },
+                label = { Text("Relieving Medical Officer In-Charge", fontSize = 10.5.sp) },
+                singleLine = true,
+                shape = IosSharpWellShape,
+                colors = OutlinedTextFieldDefaults.colors(
+                  focusedBorderColor = neu.primaryAccent.copy(alpha = 0.5f),
+                  unfocusedBorderColor = Color.Transparent,
+                  focusedContainerColor = Color.Transparent,
+                  unfocusedContainerColor = Color.Transparent
+                ),
+                modifier = Modifier.fillMaxWidth()
+              )
+            }
+
+            // FN / AN Session Pill Toggle
+            Row(
+              modifier = Modifier.weight(0.75f),
+              horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+              listOf("FN", "AN").forEach { sess ->
+                val isChosen = joiningSession == sess
+                Box(
+                  modifier = Modifier
+                    .weight(1f)
+                    .then(
+                      if (isChosen) {
+                        Modifier.neumorphicExtruded(
+                          shape = IosSharpBadgeShape,
+                          elevation = 2.dp,
+                          blurRadius = 4.dp,
+                          surfaceColor = EmeraldOptimal,
+                          neu = neu
+                        )
+                      } else {
+                        Modifier.neumorphicInset(
+                          shape = IosSharpBadgeShape,
+                          depth = 1.5.dp,
+                          blurRadius = 3.dp,
+                          neu = neu
+                        )
+                      }
+                    )
+                    .clickable { joiningSession = sess }
+                    .padding(vertical = 12.dp),
+                  contentAlignment = Alignment.Center
+                ) {
+                  Text(
+                    text = sess,
+                    fontFamily = JetBrainsMonoFontFamily,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = if (isChosen) Color.White else neu.textSecondary
+                  )
+                }
               }
             }
           }
