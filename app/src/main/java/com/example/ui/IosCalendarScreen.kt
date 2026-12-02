@@ -193,15 +193,9 @@ fun IosCalendarTabScreen(
       ),
       SubTabOption(
         index = 2,
-        title = "Bridge Dash",
+        title = "Holiday Bridges",
         badge = "2026–27",
         accentColor = BadgeColCyan
-      ),
-      SubTabOption(
-        index = 3,
-        title = "Leave Builder",
-        badge = "TAP/DRAG",
-        accentColor = BadgeRhSlate
       )
     )
   }
@@ -210,12 +204,12 @@ fun IosCalendarTabScreen(
     PaddingBox {
       EnterpriseSubTabSwitcher(
         tabs = calendarSubTabs,
-        selectedIndex = calendarSubMode,
+        selectedIndex = calendarSubMode.coerceIn(0, 2),
         onSelectTab = { calendarSubMode = it }
       )
     }
 
-    when (calendarSubMode) {
+    when (calendarSubMode.coerceIn(0, 2)) {
       2 -> {
         HolidaysCatalogTabScreen(
           state = state,
@@ -225,25 +219,6 @@ fun IosCalendarTabScreen(
           onAddLocalHolidayToRoom = onAddLocalHolidayToRoom,
           onApplyBridge = onApplyBridge
         )
-      }
-      3 -> {
-        LazyColumn(
-          modifier = Modifier
-            .fillMaxSize()
-            .testTag("leave_builder_lazy_list"),
-          contentPadding = PaddingValues(start = 16.dp, top = 10.dp, end = 16.dp, bottom = 104.dp),
-          verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-          item {
-            InteractiveLeaveBuilderSection(
-              state = state,
-              onCommitDraftLeaves = onCommitDraftLeaves,
-              pendingPreload = pendingBuilderPreload,
-              onPreloadConsumed = onBuilderPreloadConsumed,
-              dutyShifts = dutyShifts
-            )
-          }
-        }
       }
       1 -> {
         LazyColumn(

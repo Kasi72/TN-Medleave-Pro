@@ -385,26 +385,26 @@ fun EnterpriseSettingsPageContent(
     listOf(
       SubTabOption(
         index = 0,
-        title = "Profile & Prefs",
+        title = "Profile & Theme",
         badge = "HOD",
         accentColor = BadgeColCyan
       ),
       SubTabOption(
         index = 1,
-        title = "Notifications",
+        title = "Alerts",
         badge = "ALERTS",
         accentColor = BadgePlGold
       ),
       SubTabOption(
         index = 2,
-        title = "Data & Calendar Sync",
+        title = "Sync & Updates",
         badge = "${gh2026 + gh2027} GH",
         accentColor = EmeraldOptimal
       ),
       SubTabOption(
         index = 3,
-        title = "App Config & Security",
-        badge = "RULES",
+        title = "Security & Account",
+        badge = "VAULT",
         accentColor = BadgeOnDutyBlue
       )
     )
@@ -576,25 +576,10 @@ fun EnterpriseSettingsPageContent(
       modifier = Modifier
         .fillMaxSize()
         .testTag("settings_lazy_list"),
-      contentPadding = PaddingValues(start = 16.dp, top = 14.dp, end = 16.dp, bottom = 104.dp),
-      verticalArrangement = Arrangement.spacedBy(14.dp)
+      contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 104.dp),
+      verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-      // 1. Visual Theme Studio Selector Card (Emerald Green, Clinical White, Obsidian Dark)
-      item {
-        AppearanceThemeSelectorCard(
-          onShowStatusBanner = onShowStatusBanner
-        )
-      }
-
-      // 2. Prominent GitHub App Update & Release Sync Card (Always accessible at the top of Settings)
-      item {
-        GitHubOtaAppUpdateCard(
-          onTriggerHolidaySync = onTriggerHolidaySync,
-          onShowStatusBanner = onShowStatusBanner
-        )
-      }
-
-      // Sub-Tab Switcher
+      // Sub-Tab Switcher immediately at the top of Settings (no tall pinned cards pushing it down)
       item {
         EnterpriseSubTabSwitcher(
           tabs = settingsSubTabs,
@@ -605,7 +590,12 @@ fun EnterpriseSettingsPageContent(
 
       when (activeSubTab) {
         0 -> {
-          // SUB-TAB 0: USER PROFILE PREFERENCES
+          // SUB-TAB 0: USER PROFILE PREFERENCES & APPEARANCE THEME STUDIO
+          item {
+            AppearanceThemeSelectorCard(
+              onShowStatusBanner = onShowStatusBanner
+            )
+          }
           item {
             OfficerAndCollegeProfileSubTab(
               userEmail = userEmail,
@@ -627,7 +617,13 @@ fun EnterpriseSettingsPageContent(
         }
 
         2 -> {
-          // SUB-TAB 2: DATA SYNCHRONIZATION & EXTERNAL CALENDAR FETCHING
+          // SUB-TAB 2: DATA SYNCHRONIZATION, HOLIDAY DB & GITHUB OTA APP UPDATES
+          item {
+            GitHubOtaAppUpdateCard(
+              onTriggerHolidaySync = onTriggerHolidaySync,
+              onShowStatusBanner = onShowStatusBanner
+            )
+          }
           item {
             DataAndCalendarSyncSubTab(
               state = state,
@@ -646,7 +642,7 @@ fun EnterpriseSettingsPageContent(
         }
 
         3 -> {
-          // SUB-TAB 3: APPLICATION CONFIGURATIONS, SECURITY & EXPORT
+          // SUB-TAB 3: SECURITY, BIOMETRIC VAULT, EXPORT & SIGN OUT
           item {
             AppConfigSecurityAndExportSubTab(
               state = state,

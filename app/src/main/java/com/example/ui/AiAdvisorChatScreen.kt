@@ -117,8 +117,8 @@ fun AiAdvisorChatTabScreen(
     ),
     SubTabOption(
       index = 2,
-      title = "2027 & Rules Guide",
-      badge = "FR 85",
+      title = "TN Rules 2026",
+      badge = "2026 FR",
       accentColor = BadgePlGold
     )
   )
@@ -538,6 +538,11 @@ fun AiAdvisorChatTabScreen(
           contentPadding = PaddingValues(bottom = 104.dp),
           verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+          item {
+            TnLeaveRules2026StatutoryEngineCard(
+              allRecords = leaveState.allRecords
+            )
+          }
           item {
             RuleReferenceCard(
               badge = "2027 ROLLOVER ENGINE",

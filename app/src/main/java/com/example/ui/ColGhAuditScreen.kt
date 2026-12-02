@@ -118,25 +118,19 @@ fun ColGhAuditTabScreen(
     listOf(
       SubTabOption(
         index = 0,
-        title = "3-Col Ledger",
+        title = "3-Col Audit",
         badge = "${audit.items.size}",
         accentColor = SkyPrimary
       ),
       SubTabOption(
         index = 1,
-        title = "Unused GH Pool",
+        title = "Expiry & Pool",
         badge = "${audit.availableUnusedGhCount} GH",
-        accentColor = BadgeGhLime
-      ),
-      SubTabOption(
-        index = 2,
-        title = "6M Expiry Radar",
-        badge = "FIFO",
         accentColor = BadgePlGold
       ),
       SubTabOption(
-        index = 3,
-        title = "Dual Log & Export",
+        index = 2,
+        title = "Dual Log & Digest",
         badge = "1-TAP",
         accentColor = BadgeColCyan
       )
@@ -147,8 +141,8 @@ fun ColGhAuditTabScreen(
     modifier = Modifier
       .fillMaxSize()
       .testTag("col_gh_audit_tab_list"),
-    contentPadding = PaddingValues(start = 16.dp, top = 14.dp, end = 16.dp, bottom = 104.dp),
-    verticalArrangement = Arrangement.spacedBy(14.dp)
+    contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 104.dp),
+    verticalArrangement = Arrangement.spacedBy(12.dp)
   ) {
     // 1. Executive 3-Way COL <-> In Lieu <-> GH Worked Audit Banner (Enterprise Mesh & Specular Glass)
     item {
@@ -328,27 +322,7 @@ fun ColGhAuditTabScreen(
       }
     }
 
-    if (expiryWatchdog != null &&
-      (expiryWatchdog.criticalColCount > 0 || expiryWatchdog.expiredColCount > 0 || unclaimedGhCandidates.isNotEmpty())
-    ) {
-      item {
-        ExpiryWatchdogAndActionCard(
-          watchdog = expiryWatchdog,
-          unclaimedGhCandidates = unclaimedGhCandidates,
-          onOptimizeExpiringCol = onOptimizeExpiringCol,
-          onOpenColAuditTab = { activeSubTab = 2 },
-          onOpenPaperworkAlert = {},
-          onClaimGhColCandidate = onClaimGhColCandidate,
-          onClearLapsedCol = onClearLapsedCol,
-          onClearAllLapsedCols = onClearAllLapsedCols,
-          onRestoreArchivedLapsedCols = onRestoreArchivedLapsedCols,
-          isClearingLapsedCols = isClearingLapsedCols,
-          compactColMode = true
-        )
-      }
-    }
-
-    // Sub-Tab Switcher to keep Audit screen clean & organized
+    // Sub-Tab Switcher immediately below Audit Integrity Hero (no duplicate pinned watchdog pushing it down)
     item {
       EnterpriseSubTabSwitcher(
         tabs = subTabs,
@@ -541,27 +515,10 @@ fun ColGhAuditTabScreen(
       }
 
       1 -> {
-        // Sub-Tab 1: Unused GH Pool (Ready to Claim as COL)
-        val unusedItems = audit.items.filter { it.status == ColAuditStatus.AVAILABLE_GH_CREDIT }
-        items(unusedItems, key = { "fifo_${it.id}" }) { item ->
-          ColGhAuditSquircleCard(
-            item = item,
-            onQuickPairSuggested = {},
-            onOpenCustomPairModal = { manualPairItem = item },
-            onSyncInLieuToGhColumn = {},
-            onClaimUnusedGhCredit = {
-              val rec = state.allRecords.firstOrNull { it.id == item.ghWorkedRecordId }
-              if (rec != null) {
-                claimUnusedGhRecord = rec
-              }
-            }
-          )
-        }
-      }
-
-      2 -> {
-        // Sub-Tab 2: 6-Month Comp-Off (COL) Expiry Countdown & FIFO Oldest-Credit Radar
-        if (expiryWatchdog != null) {
+        // Sub-Tab 1: Single-Instance COL Expiry Watchdog + 6-Month FIFO Radar + Unused GH Quick-Claim Pool
+        if (expiryWatchdog != null &&
+          (expiryWatchdog.criticalColCount > 0 || expiryWatchdog.expiredColCount > 0 || unclaimedGhCandidates.isNotEmpty())
+        ) {
           item {
             ExpiryWatchdogAndActionCard(
               watchdog = expiryWatchdog,
@@ -589,10 +546,25 @@ fun ColGhAuditTabScreen(
             onClaimFifoGhAsCol = { ghRec -> claimUnusedGhRecord = ghRec }
           )
         }
+        val unusedItems = audit.items.filter { it.status == ColAuditStatus.AVAILABLE_GH_CREDIT }
+        items(unusedItems, key = { "fifo_${it.id}" }) { item ->
+          ColGhAuditSquircleCard(
+            item = item,
+            onQuickPairSuggested = {},
+            onOpenCustomPairModal = { manualPairItem = item },
+            onSyncInLieuToGhColumn = {},
+            onClaimUnusedGhCredit = {
+              val rec = state.allRecords.firstOrNull { it.id == item.ghWorkedRecordId }
+              if (rec != null) {
+                claimUnusedGhRecord = rec
+              }
+            }
+          )
+        }
       }
 
-      3 -> {
-        // Sub-Tab 3: 1-Tap Holiday/Sunday Call Duty -> Comp-Off Dual Logger + Share & PDF Export
+      2 -> {
+        // Sub-Tab 2: Single-Owner 1-Tap Holiday Duty -> Comp-Off Dual Logger + Reconciliation Digest
         item {
           DualHolidayDutyColLoggerCard(
             selectedYear = state.selectedYear,
@@ -610,13 +582,6 @@ fun ColGhAuditTabScreen(
               )
             },
             onShowStatusBanner = onShowStatusBanner
-          )
-        }
-
-        item {
-          OfficialPdfExportBannerCard(
-            selectedYear = state.selectedYear,
-            onOpenPdfExportModal = onOpenPdfExportModal
           )
         }
       }

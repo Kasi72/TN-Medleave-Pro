@@ -1029,35 +1029,13 @@ private fun IosExecutiveTopBar(
           )
       ) {
         Row(
-          modifier = Modifier.padding(horizontal = 5.dp, vertical = 4.dp),
+          modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
           verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(5.dp)
+          horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
           Box(
             modifier = Modifier
-              .size(31.dp)
-              .neumorphicExtruded(
-                shape = IosSharpButtonShape,
-                elevation = 2.5.dp,
-                blurRadius = 5.dp,
-                surfaceColor = actions.editUtility,
-                neu = neu
-              )
-              .clickable { onOpenBiometricLock() }
-              .testTag("top_bar_biometric_lock_button"),
-            contentAlignment = Alignment.Center
-          ) {
-            Icon(
-              imageVector = Icons.Default.Fingerprint,
-              contentDescription = "Biometric Lock & Security",
-              tint = Color.White,
-              modifier = Modifier.size(15.dp)
-            )
-          }
-
-          Box(
-            modifier = Modifier
-              .size(31.dp)
+              .size(34.dp)
               .neumorphicExtruded(
                 shape = IosSharpButtonShape,
                 elevation = 2.5.dp,
@@ -1073,13 +1051,13 @@ private fun IosExecutiveTopBar(
               imageVector = Icons.Default.NotificationsActive,
               contentDescription = "Holiday & Leave Push Alerts",
               tint = Color.White,
-              modifier = Modifier.size(15.dp)
+              modifier = Modifier.size(16.dp)
             )
           }
 
           Box(
             modifier = Modifier
-              .height(31.dp)
+              .height(34.dp)
               .neumorphicExtruded(
                 shape = IosSharpButtonShape,
                 elevation = 2.5.dp,
@@ -1092,21 +1070,21 @@ private fun IosExecutiveTopBar(
             contentAlignment = Alignment.Center
           ) {
             Row(
-              modifier = Modifier.padding(horizontal = 8.dp),
+              modifier = Modifier.padding(horizontal = 9.dp),
               verticalAlignment = Alignment.CenterVertically
             ) {
               Icon(
                 imageVector = Icons.Default.PictureAsPdf,
                 contentDescription = "Export Official PDF Report",
                 tint = Color.White,
-                modifier = Modifier.size(13.dp)
+                modifier = Modifier.size(14.dp)
               )
-              Spacer(modifier = Modifier.width(3.dp))
+              Spacer(modifier = Modifier.width(4.dp))
               Text(
                 text = "PDF",
                 color = Color.White,
                 fontWeight = FontWeight.ExtraBold,
-                fontSize = 10.sp,
+                fontSize = 10.5.sp,
                 lineHeight = 12.sp,
                 maxLines = 1,
                 softWrap = false
@@ -1116,7 +1094,7 @@ private fun IosExecutiveTopBar(
 
           Box(
             modifier = Modifier
-              .size(31.dp)
+              .size(34.dp)
               .then(
                 if (isSettingsOpen) {
                   Modifier.neumorphicInset(
@@ -1142,31 +1120,9 @@ private fun IosExecutiveTopBar(
           ) {
             Icon(
               imageVector = Icons.Default.Settings,
-              contentDescription = "Enterprise Settings & 2027 Holiday Sync",
+              contentDescription = "Enterprise Settings, Security & Sign Out",
               tint = Color.White,
-              modifier = Modifier.size(15.dp)
-            )
-          }
-
-          Box(
-            modifier = Modifier
-              .size(31.dp)
-              .neumorphicExtruded(
-                shape = IosSharpButtonShape,
-                elevation = 2.5.dp,
-                blurRadius = 5.dp,
-                surfaceColor = actions.destructiveAlert,
-                neu = neu
-              )
-              .clickable { onSignOut() }
-              .testTag("sign_out_button"),
-            contentAlignment = Alignment.Center
-          ) {
-            Icon(
-              imageVector = Icons.AutoMirrored.Filled.Logout,
-              contentDescription = "Sign Out",
-              tint = Color.White,
-              modifier = Modifier.size(14.dp)
+              modifier = Modifier.size(16.dp)
             )
           }
         }

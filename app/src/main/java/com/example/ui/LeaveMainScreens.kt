@@ -121,31 +121,25 @@ fun OverviewTabScreen(
   var showCrossYearPongalDialog by remember { mutableStateOf(false) }
   var activeOfficialDocRequest by remember { mutableStateOf<com.example.domain.OfficialDocumentRequest?>(null) }
 
-  val overviewSubTabs = remember(summary.year, state.colGhAuditYear.availableUnusedGhCount) {
+  val overviewSubTabs = remember(summary.year) {
     listOf(
       SubTabOption(
         index = 0,
-        title = "Today & Alerts",
+        title = "Today",
         badge = "LIVE",
         accentColor = EmeraldOptimal
       ),
       SubTabOption(
         index = 1,
-        title = "Quotas & Gauges",
+        title = "Quotas & Charts",
         badge = "${summary.year}",
         accentColor = BadgePlGold
       ),
       SubTabOption(
         index = 2,
-        title = "Career & OD",
-        badge = "EL / OD",
+        title = "Career Bank",
+        badge = "EL / LTC",
         accentColor = BadgeColCyan
-      ),
-      SubTabOption(
-        index = 3,
-        title = "Analytics & Sync",
-        badge = "${state.colGhAuditYear.availableUnusedGhCount} GH",
-        accentColor = SkyPrimary
       )
     )
   }
@@ -327,7 +321,7 @@ fun OverviewTabScreen(
       }
     }
 
-    // 2. 4-Way Enterprise Sub-Tab Switcher Immediately Above the Fold
+    // 2. 3-Way Enterprise Sub-Tab Switcher Immediately Above the Fold
     item {
       EnterpriseSubTabSwitcher(
         tabs = overviewSubTabs,
@@ -338,7 +332,7 @@ fun OverviewTabScreen(
 
     when (activeSubTab) {
       0 -> {
-        // SUB-TAB 0: TODAY & ALERTS (Daily Command Deck, Quick Actions, Watchdog & Dec 31 Burn-Down)
+        // SUB-TAB 0: TODAY (Daily Command Deck, Quick Actions & Actionable Alerts Only)
         item {
           SmartTodayCommandDeckCard(
             state = state,
@@ -359,17 +353,11 @@ fun OverviewTabScreen(
           )
         }
 
-        item {
-          EnterpriseExecutiveStatusStrip(
-            pairedColCount = state.colGhAuditYear.fullyAccountedColCount,
-            totalColCount = state.colGhAuditYear.totalColTaken,
-            unusedGhCount = state.colGhAuditYear.availableUnusedGhCount,
-            onClickAudit = { onNavigateToTab(2) },
-            onClickOptimizer = { onNavigateToTab(3) }
+        val hasActionableWatchdog = expiryWatchdog != null && (
+          expiryWatchdog.totalUrgentAlerts > 0 ||
+            unclaimedGhCandidates.isNotEmpty()
           )
-        }
-
-        if (expiryWatchdog != null) {
+        if (hasActionableWatchdog && expiryWatchdog != null) {
           item {
             ExpiryWatchdogAndActionCard(
               watchdog = expiryWatchdog,
@@ -385,42 +373,17 @@ fun OverviewTabScreen(
             )
           }
         }
-
-        // December CL & RH Lapse Burn-Down Planner ("Zero-Waste Year-End")
-        item {
-          Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            EnterpriseSectionHeader(
-              indexTag = "YEAR-END LAPSE GUARD",
-              title = "Dec 31 CL & RH Burn-Down Plan",
-              subtitle = "Spaced non-violating Friday/Monday/RH dates before annual quota lapses",
-              badgeText = "ZERO WASTE",
-              badgeColor = StatusPendingOrange
-            )
-            DecemberLapseBurnDownCard(
-              summary2026 = state.summary2026,
-              records2026 = state.allRecords.filter { it.year == 2026L },
-              onQuickLogSlot = onQuickLogLeave,
-              onCommitAllBurnDownSlots = onCommitBurnDownSlots
-            )
-          }
-        }
       }
 
       1 -> {
-        // SUB-TAB 1: QUOTAS & GAUGES (2x3 Quota Matrix, Radial Gauge, HOD WhatsApp Digest & A4 PDF Export)
+        // SUB-TAB 1: QUOTAS & CHARTS (2x3 Quota Matrix, Radial Gauge, Analytics Charts & HOD WhatsApp Digest)
         item {
-          Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            EnterpriseSectionHeader(
-              indexTag = "01 • STATUTORY QUOTA MATRIX",
-              title = "${state.selectedYear} Leave & Duty Portfolio",
-              badgeText = "TAP CARD TO DRILL DOWN",
-              badgeColor = BadgePlGold
-            )
+          Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
               modifier = Modifier
                 .fillMaxWidth()
                 .height(androidx.compose.foundation.layout.IntrinsicSize.Min),
-              horizontalArrangement = Arrangement.spacedBy(12.dp)
+              horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
               SquircleCreditCard(
                 title = "Casual Leave (CL)",
@@ -450,7 +413,7 @@ fun OverviewTabScreen(
               modifier = Modifier
                 .fillMaxWidth()
                 .height(androidx.compose.foundation.layout.IntrinsicSize.Min),
-              horizontalArrangement = Arrangement.spacedBy(12.dp)
+              horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
               SquircleCreditCard(
                 title = "COL ↔ GH Audit",
@@ -484,7 +447,7 @@ fun OverviewTabScreen(
               modifier = Modifier
                 .fillMaxWidth()
                 .height(androidx.compose.foundation.layout.IntrinsicSize.Min),
-              horizontalArrangement = Arrangement.spacedBy(12.dp)
+              horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
               SquircleCreditCard(
                 title = "Earned & Medical",
@@ -512,24 +475,19 @@ fun OverviewTabScreen(
           }
         }
 
-        // Radial Circular Progress Indicator: Remaining Leave Balance vs. Used Leave Credits
+        // Radial Circular Progress Indicator (No redundant outer double-header)
         item {
-          Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            EnterpriseSectionHeader(
-              indexTag = "02 • RADIAL QUOTA TELEMETRY",
-              title = "Leave Balance vs. Used Credits",
-              subtitle = "Multi-ring circular gauge comparing remaining statutory reserve against used credits",
-              badgeText = "${summary.year} LIVE GAUGE",
-              badgeColor = EmeraldOptimal,
-              onBadgeClick = { onNavigateToTab(1) }
-            )
-            EnterpriseLeaveBalanceCircularCard(
-              summary = summary,
-              colGhAudit = state.colGhAuditYear,
-              onNavigateToLedger = { onNavigateToTab(1) },
-              onNavigateToAudit = { onNavigateToTab(2) }
-            )
-          }
+          EnterpriseLeaveBalanceCircularCard(
+            summary = summary,
+            colGhAudit = state.colGhAuditYear,
+            onNavigateToLedger = { onNavigateToTab(1) },
+            onNavigateToAudit = { onNavigateToTab(2) }
+          )
+        }
+
+        // Psychiatry Leave Intelligence Live Canvas Charts
+        item {
+          PsychiatryLeaveAnalyticsSection(state = state)
         }
 
         // 1-Tap WhatsApp / Clipboard Executive Digest Bar
@@ -551,289 +509,30 @@ fun OverviewTabScreen(
             onShowStatusBanner = onShowStatusBanner
           )
         }
-
-        // Official Medical College Office A4 PDF Export Banner Card
-        item {
-          OfficialPdfExportBannerCard(
-            selectedYear = state.selectedYear,
-            onOpenPdfExportModal = onOpenPdfExportModal
-          )
-        }
-
-        // Top Recommended Optimization Spotlight Card
-        state.smartBridges.firstOrNull { it.id == "bridge_dec_mega_year_end_2026" }?.let { megaBridge ->
-          item {
-            val neu = LocalNeumorphicColors.current
-            Box(
-              modifier = Modifier
-                .fillMaxWidth()
-                .neumorphicExtruded(
-                  shape = IosSharpCardShape,
-                  elevation = 5.dp,
-                  blurRadius = 10.dp,
-                  accentTint = EmeraldOptimal,
-                  accentTintAlpha = 0.06f,
-                  borderAlpha = 0.38f,
-                  neu = neu
-                )
-            ) {
-              Column(modifier = Modifier.padding(18.dp)) {
-                Row(
-                  modifier = Modifier.fillMaxWidth(),
-                  horizontalArrangement = Arrangement.SpaceBetween,
-                  verticalAlignment = Alignment.CenterVertically
-                ) {
-                  Row(
-                    modifier = Modifier.weight(1f),
-                    verticalAlignment = Alignment.CenterVertically
-                  ) {
-                    Icon(
-                      imageVector = Icons.Default.AutoAwesome,
-                      contentDescription = null,
-                      tint = EmeraldOptimal,
-                      modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                      text = "OPTIMAL 2026–27 RECOMMENDATION",
-                      style = MaterialTheme.typography.labelMedium,
-                      color = EmeraldOptimal,
-                      maxLines = 1,
-                      softWrap = false,
-                      overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                    )
-                  }
-                  Spacer(modifier = Modifier.width(8.dp))
-                  Box(
-                    modifier = Modifier.neumorphicExtruded(
-                      shape = IosSharpMicroShape,
-                      elevation = 2.dp,
-                      blurRadius = 4.dp,
-                      surfaceColor = EmeraldOptimal,
-                      neu = neu
-                    )
-                  ) {
-                    Text(
-                      text = "${megaBridge.totalDaysOff} DAYS OFF",
-                      style = MaterialTheme.typography.labelMedium,
-                      color = Color.White,
-                      maxLines = 1,
-                      softWrap = false,
-                      modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                    )
-                  }
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                  text = megaBridge.title,
-                  style = MaterialTheme.typography.titleLarge,
-                  fontWeight = FontWeight.Bold,
-                  color = neu.textPrimary
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                  text = megaBridge.tnRuleComplianceNote,
-                  style = MaterialTheme.typography.bodyMedium,
-                  color = neu.textSecondary
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                  Button(
-                    onClick = { onNavigateToTab(3) },
-                    shape = IosSharpButtonShape,
-                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldOptimal),
-                    modifier = Modifier.weight(1f)
-                  ) {
-                    Text(
-                      text = "View All Bridges",
-                      maxLines = 1,
-                      softWrap = false
-                    )
-                  }
-                  Button(
-                    onClick = { onApplyBridge(megaBridge) },
-                    shape = IosSharpButtonShape,
-                    colors = ButtonDefaults.buttonColors(
-                      containerColor = neu.primaryAccent
-                    )
-                  ) {
-                    Text(
-                      text = "Apply Plan",
-                      maxLines = 1,
-                      softWrap = false
-                    )
-                  }
-                }
-              }
-            }
-          }
-        }
       }
 
       2 -> {
-        // SUB-TAB 2: CAREER & OD (Earned Leave Master Bank, LTC Block Tracker, Academic OD & Dual Duty Logger)
+        // SUB-TAB 2: CAREER BANK (EL Master Passbook, TN LTC Block & Native Launcher Widget — Zero Double Headers)
         item {
-          Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            EnterpriseSectionHeader(
-              indexTag = "01 • TN FR CAREER PASSBOOK",
-              title = "Earned Leave (EL) Master Bank",
-              subtitle = "Automatic +15d Jan 1 / Jul 1 accruals & 240-day retirement encashment progress",
-              badgeText = "FR RULES",
-              badgeColor = BadgePlGold
-            )
-            EarnedLeaveMasterPassbookCard(
-              allRecords = state.allRecords,
-              onShowStatusBanner = onShowStatusBanner
-            )
-          }
-        }
-
-        item {
-          Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            EnterpriseSectionHeader(
-              indexTag = "02 • LTC & 10-DAY EL ENCASHMENT",
-              title = "TN Govt LTC Block Tracker",
-              subtitle = "2024–2027 4-Year Block (Home Town & Anywhere in India + 60d Lifetime EL Cap)",
-              badgeText = "BLOCK 24–27",
-              badgeColor = SkyPrimary
-            )
-            TnGovtLtcBlockTrackerCard(
-              onShowStatusBanner = onShowStatusBanner
-            )
-          }
-        }
-
-        item {
-          Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            EnterpriseSectionHeader(
-              indexTag = "03 • TN MES ACADEMIC ON-DUTY",
-              title = "On-Duty (OD) Sub-Quota Tracker",
-              subtitle = "Univ Exam (15d) • CME / IPS Conf (10d) • DME / NMC (12d) • Court / Med Board (15d)",
-              badgeText = "OD QUOTAS",
-              badgeColor = BadgeOnDutyBlue
-            )
-            AcademicOdSubQuotaCard(
-              allRecords = state.allRecords,
-              selectedYear = state.selectedYear,
-              onQuickLogSubOd = { _, dateIso, taggedNotes ->
-                onQuickLogLeave("ON_DUTY", dateIso, taggedNotes)
-              }
-            )
-          }
-        }
-
-        item {
-          Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            EnterpriseSectionHeader(
-              indexTag = "04 • 1-TAP DUAL RECONCILIATION",
-              title = "Holiday Call Duty → Comp-Off Logger",
-              subtitle = "Simultaneously registers GH Worked + In-Lieu + Paired COL with 100% verified audit",
-              badgeText = "3-COL SYNC",
-              badgeColor = BadgeColCyan
-            )
-            DualHolidayDutyColLoggerCard(
-              selectedYear = state.selectedYear,
-              onLogDualDutyAndCol = onLogDualDutyAndCol
-            )
-          }
-        }
-      }
-
-      3 -> {
-        // SUB-TAB 3: ANALYTICS & SYNC (Clinical Telemetry Charts, Holidays Radar, FIFO COL Radar, Widget & Calendar Sync)
-        item {
-          Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            EnterpriseSectionHeader(
-              indexTag = "01 • CLINICAL TELEMETRY",
-              title = "Psychiatry Leave Intelligence",
-              badgeText = "LIVE CANVAS CHARTS",
-              badgeColor = SkyPrimary
-            )
-            PsychiatryLeaveAnalyticsSection(state = state)
-          }
-        }
-
-        item {
-          Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            EnterpriseSectionHeader(
-              indexTag = "02 • HOLIDAY & BRIDGE RADAR",
-              title = "Upcoming Government Holidays",
-              subtitle = "Live status chips highlight 'Leave Bridge' stretch opportunities across GH & RH dates",
-              badgeText = "LEAVE BRIDGE VIEW",
-              badgeColor = SkyPrimary,
-              onBadgeClick = onOpenHolidayDashboard
-            )
-            UpcomingHolidayDashboardSection(
-              state = state,
-              onQuickLogLeave = onQuickLogLeave,
-              onApplyBridge = onApplyBridge,
-              onOpenFullHolidayDashboard = onOpenHolidayDashboard
-            )
-          }
-        }
-
-        item {
-          Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            EnterpriseSectionHeader(
-              indexTag = "03 • STATUTORY 6M COMP-OFF EXPIRY",
-              title = "COL Expiry & FIFO Duty Radar",
-              subtitle = "Oldest unavailed GH Worked credits ranked first so zero Comp-Offs lapse",
-              badgeText = "AUDIT VIEW",
-              badgeColor = BadgePlGold,
-              onBadgeClick = { onNavigateToTab(2) }
-            )
-            val activeOverviewRadarGh = remember(state.colGhAuditYear.unusedGhRecords, clearedLapsedColKeys) {
-              state.colGhAuditYear.unusedGhRecords.filterNot { rec ->
-                rec.id in clearedLapsedColKeys || rec.dateIso in clearedLapsedColKeys
-              }
-            }
-            ColSixMonthExpiryRadarCard(
-              unusedGhRecords = activeOverviewRadarGh,
-              onClaimFifoGhAsCol = { _ -> onNavigateToTab(2) }
-            )
-          }
-        }
-
-        item {
-          Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            EnterpriseSectionHeader(
-              indexTag = "04 • ANDROID LAUNCHER GLANCE",
-              title = "Native Home Screen Widget",
-              subtitle = "Live 4×2 launcher widget displaying CL, RH, Free GH & next holiday bridge",
-              badgeText = "APPWIDGET",
-              badgeColor = SkyPrimary
-            )
-            HomeScreenWidgetPreviewCard(
-              summary2026 = state.summary2026,
-              unusedGhCount = state.colGhAuditYear.availableUnusedGhCount,
-              nextHolidayLabel = "★ Next Bridge: Nov 08 Deepavali • Dec 24–27 Christmas • Jan 14–17 Pongal '27",
-              onShowStatusBanner = onShowStatusBanner
-            )
-          }
-        }
-
-        item {
-          PhoneCalendarIcsExportCard(
+          EarnedLeaveMasterPassbookCard(
             allRecords = state.allRecords,
             onShowStatusBanner = onShowStatusBanner
           )
         }
 
         item {
-          ExecutiveCollapsibleAccordionCard(
-            icon = Icons.Default.Verified,
-            accent = SkyPrimary,
-            title = "Tamil Nadu Leave Rules (HOD / Medical Service)",
-            subtitle = "Statutory quick-reference for CL, RH, 10-day continuous cap, COL & PL",
-            badgeText = "FR / TN RULES",
-            initiallyExpanded = false
-          ) {
-            RuleItemBullet("12 Casual Leaves (CL) + 3 Restricted Holidays (RH) per calendar year (lapse on Dec 31).")
-            RuleItemBullet("Max 10 Days Continuous Absence: CL + RH + Prefixed/Suffixed/Intervening Govt Holidays cannot exceed 10 days at a stretch.")
-            RuleItemBullet("Compensatory Off (COL): Earned for 'In Lieu of' special/weekend turn duty; must be availed within 6 months.")
-            RuleItemBullet("Public Holiday Leave (PL): Paired with declared Government Holidays (GH Worked) performed at the hospital.")
-          }
+          TnGovtLtcBlockTrackerCard(
+            onShowStatusBanner = onShowStatusBanner
+          )
+        }
+
+        item {
+          HomeScreenWidgetPreviewCard(
+            summary2026 = state.summary2026,
+            unusedGhCount = state.colGhAuditYear.availableUnusedGhCount,
+            nextHolidayLabel = "★ Next Bridge: Nov 08 Deepavali • Dec 24–27 Christmas • Jan 14–17 Pongal '27",
+            onShowStatusBanner = onShowStatusBanner
+          )
         }
       }
     }
@@ -1070,36 +769,35 @@ fun LedgerTabScreen(
     listOf(
       SubTabOption(
         index = 0,
-        title = "Leave Entries",
+        title = "Entries",
         badge = "${displayedRecords.size}",
         accentColor = SkyPrimary
       ),
       SubTabOption(
         index = 1,
-        title = "IFHRMS SR Vault",
-        badge = "VAULT",
+        title = "SR Vault & OD",
+        badge = "SR / OD",
         accentColor = BadgePlGold
       ),
       SubTabOption(
         index = 2,
-        title = "Academic OD",
-        badge = "OD QUOTA",
-        accentColor = BadgeOnDutyBlue
-      ),
-      SubTabOption(
-        index = 3,
-        title = "CSV & .ICS Sync",
+        title = "CSV & .ICS",
         badge = "SYNC",
         accentColor = BadgeColCyan
       )
     )
   }
 
+  val duplicateGroups = remember(state.allRecords) {
+    SmartDuplicateLeaveGuardEngine.scanLedgerForExistingDuplicates(state.allRecords)
+  }
+  val totalRedundantEntries = duplicateGroups.size
+
   LazyColumn(
     modifier = Modifier
       .fillMaxSize()
       .testTag("ledger_tab_list"),
-    contentPadding = PaddingValues(start = 16.dp, top = 14.dp, end = 16.dp, bottom = 104.dp),
+    contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 104.dp),
     verticalArrangement = Arrangement.spacedBy(12.dp)
   ) {
     // 1. Year Selector (2023 .. 2027)
@@ -1134,110 +832,86 @@ fun LedgerTabScreen(
     when (activeSubTab) {
       0 -> {
         // SUB-TAB 0: SEARCH & ENTRIES
-        // Live Smart Duplicate & Conflict Shield Banner
-        item {
-          val duplicateGroups = remember(state.allRecords) {
-            SmartDuplicateLeaveGuardEngine.scanLedgerForExistingDuplicates(state.allRecords)
-          }
-          val totalRedundantEntries = duplicateGroups.size
-          val shieldAccent = if (totalRedundantEntries == 0) EmeraldOptimal else StatusAlertRed
-          Box(
-            modifier = Modifier
-              .fillMaxWidth()
-              .neumorphicInset(
-                shape = IosSharpWellShape,
-                depth = 2.5.dp,
-                blurRadius = 5.dp,
-                accentTint = shieldAccent,
-                accentTintAlpha = 0.08f,
-                borderColor = shieldAccent.copy(alpha = 0.35f),
-                neu = neu
-              )
-              .testTag("smart_duplicate_shield_banner")
-          ) {
-            Row(
+        // Auto-Hide Duplicate Guard Banner: Only surfaces when actual duplicate/conflicting entries exist!
+        if (totalRedundantEntries > 0) {
+          item {
+            val shieldAccent = StatusAlertRed
+            Box(
               modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically
+                .neumorphicInset(
+                  shape = IosSharpWellShape,
+                  depth = 2.5.dp,
+                  blurRadius = 5.dp,
+                  accentTint = shieldAccent,
+                  accentTintAlpha = 0.08f,
+                  borderColor = shieldAccent.copy(alpha = 0.35f),
+                  neu = neu
+                )
+                .testTag("smart_duplicate_shield_banner")
             ) {
               Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.weight(1f)
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .padding(horizontal = 14.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
               ) {
-                Icon(
-                  imageVector = if (totalRedundantEntries == 0) Icons.Default.Verified else Icons.Default.Info,
-                  contentDescription = "Duplicate Guard Shield",
-                  tint = shieldAccent,
-                  modifier = Modifier.size(18.dp)
-                )
-                Column {
-                  Text(
-                    text = if (totalRedundantEntries == 0) {
-                      "7-LAYER DUPLICATE & CONFLICT GUARD ACTIVE"
-                    } else {
-                      "$totalRedundantEntries DUPLICATE / CONFLICTING ENTRIES DETECTED"
-                    },
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = shieldAccent,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                Row(
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(10.dp),
+                  modifier = Modifier.weight(1f)
+                ) {
+                  Icon(
+                    imageVector = Icons.Default.Info,
+                    contentDescription = "Duplicate Guard Alert",
+                    tint = shieldAccent,
+                    modifier = Modifier.size(18.dp)
                   )
+                  Column {
+                    Text(
+                      text = "$totalRedundantEntries DUPLICATE / CONFLICTING ENTRIES DETECTED",
+                      fontSize = 11.sp,
+                      fontWeight = FontWeight.ExtraBold,
+                      color = shieldAccent,
+                      maxLines = 1,
+                      overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                      text = "Tap 'Scrub' to auto-remove redundant clones while preserving canonical records.",
+                      fontSize = 11.sp,
+                      lineHeight = 14.sp,
+                      color = neu.textSecondary
+                    )
+                  }
+                }
+
+                Spacer(modifier = Modifier.width(8.dp))
+
+                Box(
+                  modifier = Modifier
+                    .defaultMinSize(minHeight = 34.dp)
+                    .neumorphicExtruded(
+                      shape = IosSharpMicroShape,
+                      elevation = 2.5.dp,
+                      blurRadius = 5.dp,
+                      surfaceColor = StatusAlertRed,
+                      neu = neu
+                    )
+                    .clickable { onScrubDuplicates() }
+                    .testTag("scrub_duplicates_button"),
+                  contentAlignment = Alignment.Center
+                ) {
                   Text(
-                    text = if (totalRedundantEntries == 0) {
-                      "Zero duplicate dates, cross-category collisions, or double-spent COL duty dates."
-                    } else {
-                      "Tap 'Scrub Duplicates' to auto-remove redundant clones while preserving canonical records."
-                    },
+                    text = "Scrub ($totalRedundantEntries)",
                     fontSize = 11.sp,
-                    lineHeight = 14.sp,
-                    color = neu.textSecondary
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)
                   )
                 }
-              }
-
-              Spacer(modifier = Modifier.width(8.dp))
-
-              Box(
-                modifier = Modifier
-                  .defaultMinSize(minHeight = 34.dp)
-                  .then(
-                    if (totalRedundantEntries == 0) {
-                      Modifier.neumorphicExtruded(
-                        shape = IosSharpMicroShape,
-                        elevation = 2.dp,
-                        blurRadius = 4.dp,
-                        accentTint = EmeraldOptimal,
-                        accentTintAlpha = 0.10f,
-                        borderAlpha = 0.35f,
-                        neu = neu
-                      )
-                    } else {
-                      Modifier.neumorphicExtruded(
-                        shape = IosSharpMicroShape,
-                        elevation = 2.5.dp,
-                        blurRadius = 5.dp,
-                        surfaceColor = StatusAlertRed,
-                        neu = neu
-                      )
-                    }
-                  )
-                  .clickable { onScrubDuplicates() }
-                  .testTag("scrub_duplicates_button"),
-                contentAlignment = Alignment.Center
-              ) {
-                Text(
-                  text = if (totalRedundantEntries == 0) "Audit Clean" else "Scrub ($totalRedundantEntries)",
-                  fontSize = 11.sp,
-                  fontWeight = FontWeight.Bold,
-                  color = if (totalRedundantEntries == 0) EmeraldOptimal else Color.White,
-                  maxLines = 1,
-                  softWrap = false,
-                  modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)
-                )
               }
             }
           }
@@ -1610,10 +1284,7 @@ fun LedgerTabScreen(
             }
           )
         }
-      }
-
-      2 -> {
-        // SUB-TAB 2: ACADEMIC ON-DUTY (OD) SUB-QUOTA TRACKER
+        // Single-owner Academic On-Duty (OD) Sub-Quota Tracker inside SR Vault & OD
         item {
           AcademicOdSubQuotaCard(
             allRecords = state.allRecords,
@@ -1625,8 +1296,8 @@ fun LedgerTabScreen(
         }
       }
 
-      3 -> {
-        // SUB-TAB 3: EXCEL CSV & .ICS CALENDAR SYNC
+      2 -> {
+        // SUB-TAB 2: EXCEL CSV & .ICS CALENDAR SYNC (Single-Owner)
         item {
           CsvSpreadsheetHubCard(
             allRecords = state.allRecords,
@@ -1739,39 +1410,27 @@ fun OptimizerTabScreen(
     listOf(
       SubTabOption(
         index = 0,
-        title = "AI Optimizer",
+        title = "AI Planner",
         badge = "GEMINI",
         accentColor = SkyPrimary
       ),
       SubTabOption(
         index = 1,
-        title = "M3 Calendar",
-        badge = "RANGE",
-        accentColor = BadgeColCyan
-      ),
-      SubTabOption(
-        index = 2,
-        title = "2026–27 Bridges",
+        title = "Pongal & Bridges",
         badge = "${state.smartBridges.size}",
         accentColor = BadgePlGold
       ),
       SubTabOption(
-        index = 3,
-        title = "What-If & Range",
-        badge = "SIM",
+        index = 2,
+        title = "Range Picker",
+        badge = "M3 + SIM",
         accentColor = BadgeColCyan
       ),
       SubTabOption(
-        index = 4,
+        index = 3,
         title = "Leave Builder",
-        badge = "DRAG/TAP",
+        badge = "TAP/DRAG",
         accentColor = BadgeOnDutyBlue
-      ),
-      SubTabOption(
-        index = 5,
-        title = "Dec Burn & Rules",
-        badge = "FR 1933",
-        accentColor = StatusPendingOrange
       )
     )
   }
@@ -1780,10 +1439,10 @@ fun OptimizerTabScreen(
     modifier = Modifier
       .fillMaxSize()
       .testTag("optimizer_tab_list"),
-    contentPadding = PaddingValues(start = 16.dp, top = 14.dp, end = 16.dp, bottom = 104.dp),
-    verticalArrangement = Arrangement.spacedBy(16.dp)
+    contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 104.dp),
+    verticalArrangement = Arrangement.spacedBy(12.dp)
   ) {
-    // Enterprise Sub-Tab Switcher so Optimizer is crisp and organized
+    // 4-Way Enterprise Sub-Tab Switcher right at the top
     item {
       EnterpriseSubTabSwitcher(
         tabs = optimizerSubTabs,
@@ -1794,7 +1453,38 @@ fun OptimizerTabScreen(
 
     when (activeSubTab) {
       0 -> {
-        // Cross-Year Dec 2026 -> Jan 2027 Pongal Split-Quota Bridge Planner
+        // SUB-TAB 0: AI LEAVE PLANNER (Dedicated, clutter-free above-the-fold Gemini & Steering Studio)
+        item {
+          AiLeaveRecommendationSection(
+            state = state,
+            aiState = aiRecommendationState,
+            constraints = optimizerConstraints,
+            onUpdateConstraints = onUpdateOptimizerConstraints,
+            tentativeHolds = tentativeHolds,
+            deepLinkGoalHint = deepLinkGoalHint,
+            onConsumeDeepLink = onConsumeDeepLink,
+            onGenerateRecommendations = onGenerateAiRecommendations,
+            onApplyBridge = onApplyBridge,
+            onApplyPortfolio = onApplyPortfolio,
+            onToggleTentativeHold = onToggleTentativeHold,
+            onSimulateInBuilder = { rec ->
+              onSimulateInBuilder(rec)
+              activeSubTab = 3
+            },
+            loggedDutyCount = dutyShifts.size,
+            protectLoggedDutyShifts = protectLoggedDutyShifts,
+            onToggleProtectLoggedDutyShifts = onToggleProtectLoggedDutyShifts,
+            onToggleBlockedDate = onToggleBlockedDate,
+            onSetPinnedDate = onSetPinnedDate,
+            onTogglePlannedWorkHoliday = onTogglePlannedWorkHoliday,
+            onClearSteeringOverrides = onClearSteeringOverrides,
+            onRecalibrateStrategy = onRecalibrateStrategy
+          )
+        }
+      }
+
+      1 -> {
+        // SUB-TAB 1: PONGAL CROSS-YEAR PLANNER, CURATED 2026-27 BRIDGES & SINGLE-OWNER DEC 31 BURN-DOWN
         item {
           CrossYearPongalBridgeStudioSection(
             state = state,
@@ -1812,163 +1502,21 @@ fun OptimizerTabScreen(
           )
         }
 
-        // Quick-Launch Squircle Banner to Open the Material 3 Visual DateRangePicker
         item {
-          Box(
-            modifier = Modifier
-              .fillMaxWidth()
-              .neumorphicExtruded(
-                shape = IosSharpCardShape,
-                elevation = 4.dp,
-                blurRadius = 8.dp,
-                accentTint = neu.primaryAccent,
-                accentTintAlpha = 0.04f,
-                borderAlpha = 0.34f,
-                neu = neu
-              )
-              .clickable { activeSubTab = 1 }
-              .testTag("open_m3_calendar_banner_btn")
-          ) {
-            Row(
-              modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically
-            ) {
-              Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.weight(1f)
-              ) {
-                Box(
-                  modifier = Modifier
-                    .size(34.dp)
-                    .neumorphicInset(
-                      shape = IosSharpButtonShape,
-                      depth = 2.dp,
-                      blurRadius = 4.dp,
-                      accentTint = neu.primaryAccent,
-                      accentTintAlpha = 0.12f,
-                      borderColor = neu.primaryAccent.copy(alpha = 0.28f),
-                      neu = neu
-                    ),
-                  contentAlignment = Alignment.Center
-                ) {
-                  Icon(
-                    imageVector = Icons.Default.CalendarMonth,
-                    contentDescription = null,
-                    tint = neu.primaryAccent,
-                    modifier = Modifier.size(18.dp)
-                  )
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                  Text(
-                    text = "VISUAL MATERIAL 3 HOLIDAY & BRIDGE RANGE PICKER",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = neu.primaryAccent,
-                    fontWeight = FontWeight.ExtraBold,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis
-                  )
-                  Text(
-                    text = "Tap to highlight upcoming TN Govt Holidays & Long-Weekend Windows",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = neu.textSecondary,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis
-                  )
-                }
-              }
-              Spacer(modifier = Modifier.width(8.dp))
-              Box(
-                modifier = Modifier.neumorphicInset(
-                  shape = IosSharpBadgeShape,
-                  depth = 1.5.dp,
-                  blurRadius = 3.dp,
-                  accentTint = neu.primaryAccent,
-                  accentTintAlpha = 0.12f,
-                  borderColor = neu.primaryAccent.copy(alpha = 0.30f),
-                  neu = neu
-                )
-              ) {
-                Text(
-                  text = "OPEN M3 →",
-                  fontFamily = JetBrainsMonoFontFamily,
-                  fontSize = 10.sp,
-                  fontWeight = FontWeight.ExtraBold,
-                  color = neu.primaryAccent,
-                  maxLines = 1,
-                  softWrap = false,
-                  modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp)
-                )
-              }
-            }
-          }
-        }
-
-        // SUB-TAB 0: AI LEAVE OPTIMIZER ENGINE
-        item {
-          AiLeaveRecommendationSection(
-            state = state,
-            aiState = aiRecommendationState,
-            constraints = optimizerConstraints,
-            onUpdateConstraints = onUpdateOptimizerConstraints,
-            tentativeHolds = tentativeHolds,
-            deepLinkGoalHint = deepLinkGoalHint,
-            onConsumeDeepLink = onConsumeDeepLink,
-            onGenerateRecommendations = onGenerateAiRecommendations,
-            onApplyBridge = onApplyBridge,
-            onApplyPortfolio = onApplyPortfolio,
-            onToggleTentativeHold = onToggleTentativeHold,
-            onSimulateInBuilder = { rec ->
-              onSimulateInBuilder(rec)
-              activeSubTab = 4
-            },
-            loggedDutyCount = dutyShifts.size,
-            protectLoggedDutyShifts = protectLoggedDutyShifts,
-            onToggleProtectLoggedDutyShifts = onToggleProtectLoggedDutyShifts,
-            onToggleBlockedDate = onToggleBlockedDate,
-            onSetPinnedDate = onSetPinnedDate,
-            onTogglePlannedWorkHoliday = onTogglePlannedWorkHoliday,
-            onClearSteeringOverrides = onClearSteeringOverrides,
-            onRecalibrateStrategy = onRecalibrateStrategy
+          DecemberLapseBurnDownCard(
+            summary2026 = state.summary2026,
+            records2026 = state.allRecords.filter { it.year == 2026L },
+            onQuickLogSlot = onQuickLogLeave,
+            onCommitAllBurnDownSlots = onCommitBurnDownSlots
           )
-        }
-      }
-
-      1 -> {
-        // SUB-TAB 1: VISUAL MATERIAL 3 HOLIDAY & LONG-WEEKEND DATERANGEPICKER
-        item {
-          OptimizerMaterial3CalendarSection(
-            state = state,
-            onRunCustomRange = onRunCustomRange,
-            onApplyBridge = onApplyBridge,
-            onCommitWorkingDaysBatch = onCommitSimulatedWorkingDays,
-            onShowStatusBanner = onShowStatusBanner
-          )
-        }
-      }
-
-      2 -> {
-        // SUB-TAB 2: CURATED 2026 & 2027 BRIDGES + HOLIDAY DB SYNC
-        if (holidaySyncStatus != null) {
-          item {
-            HolidaySyncStatusCard(
-              syncStatus = holidaySyncStatus,
-              onTriggerSyncNow = onTriggerHolidaySync,
-              onAddLocalHolidayToRoom = onAddLocalHolidayToRoom
-            )
-          }
         }
 
         item {
           Text(
             text = "High-Multiplier TN Holiday + RH Bridges (2026 & 2027)",
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = neu.textPrimary
           )
         }
 
@@ -1980,8 +1528,18 @@ fun OptimizerTabScreen(
         }
       }
 
-      3 -> {
-        // SUB-TAB 3: WHAT-IF SIMULATOR & RANGE CALCULATOR
+      2 -> {
+        // SUB-TAB 2: VISUAL MATERIAL 3 HOLIDAY RANGE PICKER + WHAT-IF SIMULATOR
+        item {
+          OptimizerMaterial3CalendarSection(
+            state = state,
+            onRunCustomRange = onRunCustomRange,
+            onApplyBridge = onApplyBridge,
+            onCommitWorkingDaysBatch = onCommitSimulatedWorkingDays,
+            onShowStatusBanner = onShowStatusBanner
+          )
+        }
+
         item {
           WhatIfLeaveSimulatorCard(
             summary2026 = state.summary2026,
@@ -1989,144 +1547,10 @@ fun OptimizerTabScreen(
             onCommitSimulatedWorkingDays = onCommitSimulatedWorkingDays
           )
         }
-
-        // Interactive Tactical Range Calculator
-        item {
-          Box(
-            modifier = Modifier
-              .fillMaxWidth()
-              .neumorphicExtruded(
-                shape = IosSharpCardShape,
-                elevation = 5.dp,
-                blurRadius = 10.dp,
-                accentTint = neu.primaryAccent,
-                borderAlpha = 0.32f,
-                neu = neu
-              )
-          ) {
-            Column(modifier = Modifier.padding(18.dp)) {
-              Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-              ) {
-                Text(
-                  text = "Interactive Leave Stretch Calculator (TN 10-Day Rule)",
-                  style = MaterialTheme.typography.titleMedium,
-                  fontWeight = FontWeight.Bold,
-                  color = neu.textPrimary,
-                  modifier = Modifier.weight(1f)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Box(
-                  modifier = Modifier
-                    .neumorphicExtruded(
-                      shape = IosSharpBadgeShape,
-                      elevation = 2.dp,
-                      blurRadius = 4.dp,
-                      accentTint = neu.primaryAccent,
-                      accentTintAlpha = 0.10f,
-                      borderAlpha = 0.32f,
-                      neu = neu
-                    )
-                    .clickable { activeSubTab = 1 }
-                ) {
-                  Text(
-                    text = "M3 Picker",
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = neu.primaryAccent,
-                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
-                  )
-                }
-              }
-              Spacer(modifier = Modifier.height(4.dp))
-              Text(
-                text = "Enter any 2026–2027 date range to auto-detect Weekends, TN Govt Holidays (GH), and Restricted Holidays (RH):",
-                style = MaterialTheme.typography.bodyMedium,
-                color = neu.textSecondary
-              )
-              Spacer(modifier = Modifier.height(12.dp))
-              Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                DatePickerOutlinedField(
-                  value = startInput,
-                  onValueChange = { startInput = it.trim() },
-                  label = "Start Date",
-                  modifier = Modifier.weight(1f)
-                )
-                DatePickerOutlinedField(
-                  value = endInput,
-                  onValueChange = { endInput = it.trim() },
-                  label = "End Date",
-                  modifier = Modifier.weight(1f)
-                )
-              }
-              Spacer(modifier = Modifier.height(10.dp))
-              NeumorphicFunctionalButton(
-                text = "Calculate Optimal Credit Mix",
-                role = ActionButtonRole.AI_OPTIMIZE,
-                icon = Icons.Default.TrendingUp,
-                onClick = { onRunCustomRange(startInput, endInput) },
-                modifier = Modifier
-                  .fillMaxWidth()
-                  .testTag("analyze_range_button")
-              )
-
-              state.customAnalysis?.let { analysis ->
-                Spacer(modifier = Modifier.height(12.dp))
-                if (!analysis.isValid) {
-                  Text(
-                    text = analysis.errorMessage,
-                    color = StatusAlertRed,
-                    style = MaterialTheme.typography.bodyMedium
-                  )
-                } else {
-                  val resAccent = if (analysis.exceedsTenDayRule) StatusAlertRed else EmeraldOptimal
-                  Box(
-                    modifier = Modifier
-                      .fillMaxWidth()
-                      .neumorphicInset(
-                        shape = IosSharpWellShape,
-                        depth = 2.5.dp,
-                        blurRadius = 5.dp,
-                        accentTint = resAccent,
-                        accentTintAlpha = 0.08f,
-                        borderColor = resAccent.copy(alpha = 0.35f),
-                        neu = neu
-                      )
-                  ) {
-                    Column(modifier = Modifier.padding(12.dp)) {
-                      Text(
-                        text = "${analysis.totalDays} Total Days Off • Only ${analysis.creditsNeeded} Leave Credits Required (${analysis.freeDays} Free Weekend/GH Days)",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = resAccent
-                      )
-                      Spacer(modifier = Modifier.height(4.dp))
-                      Text(
-                        text = analysis.recommendationSummary,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = neu.textPrimary
-                      )
-                      if (analysis.elComparisonAdvice.isNotBlank()) {
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                          text = analysis.elComparisonAdvice,
-                          style = MaterialTheme.typography.bodyMedium,
-                          color = neu.primaryAccent,
-                          fontSize = 12.sp
-                        )
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
       }
 
-      4 -> {
-        // SUB-TAB 4: INTERACTIVE LEAVE BUILDER
+      3 -> {
+        // SUB-TAB 3: SINGLE-OWNER INTERACTIVE TAP/DRAG LEAVE BUILDER
         item {
           InteractiveLeaveBuilderSection(
             state = state,
@@ -2135,372 +1559,6 @@ fun OptimizerTabScreen(
             onPreloadConsumed = onBuilderPreloadConsumed,
             dutyShifts = dutyShifts
           )
-        }
-      }
-
-      5 -> {
-        // SUB-TAB 5: DECEMBER LAPSE BURN-DOWN, SMART ALERTS & TN LEAVE RULES 1933 ENGINE
-        item {
-          DecemberLapseBurnDownCard(
-            summary2026 = state.summary2026,
-            records2026 = state.allRecords.filter { it.year == 2026L },
-            onQuickLogSlot = onQuickLogLeave,
-            onCommitAllBurnDownSlots = onCommitBurnDownSlots
-          )
-        }
-
-        item {
-          SmartHolidayNotificationCard(
-            state = state,
-            aiState = aiRecommendationState,
-            onOpenFullNotificationCenter = onOpenNotificationCenter,
-            onApplyBridge = onApplyBridge,
-            onShowStatusBanner = onShowStatusBanner
-          )
-        }
-
-        // Tamil Nadu Leave Rules 1933, FR & 2025-2026 Amendments Statutory Engine Card
-        item {
-          val serviceAccount = remember(state.allRecords) {
-            com.example.domain.TamilNaduLeaveRulesService.computeServiceLeaveAccount(state.allRecords)
-          }
-          val ruleSpecs = remember {
-            com.example.domain.TamilNaduLeaveRulesService.getAllRuleSpecs()
-          }
-          val specialLeaveSpecs = remember {
-            com.example.domain.TamilNaduLeaveRulesService.getAllSpecialLeaveRules()
-          }
-
-          ExecutiveCollapsibleAccordionCard(
-            icon = Icons.Default.Verified,
-            accent = SkyPrimary,
-            title = "TN Leave Rules 1933 & 2026 Amendments",
-            subtitle = "EL Surrender 15d (G.O.35), Maternity 365d, Paternity 15d, COL 20d/yr, SCL & UEL-PA",
-            badgeText = "2026 FR",
-            initiallyExpanded = false
-          ) {
-            Row(
-              modifier = Modifier
-                .fillMaxWidth()
-                .height(androidx.compose.foundation.layout.IntrinsicSize.Min),
-              horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-              val elLabelColor = if (neu.isDark) Color(0xFF94A3B8) else BadgeElNeutral
-              Box(
-                modifier = Modifier
-                  .weight(1f)
-                  .fillMaxHeight()
-                  .neumorphicInset(
-                    shape = IosSharpButtonShape,
-                    depth = 2.dp,
-                    blurRadius = 4.dp,
-                    accentTint = BadgeElNeutral,
-                    accentTintAlpha = 0.08f,
-                    borderColor = BadgeElNeutral.copy(alpha = 0.25f),
-                    neu = neu
-                  )
-              ) {
-                Column(
-                  modifier = Modifier
-                    .fillMaxSize()
-                    .padding(12.dp),
-                  verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                  Text(
-                    text = "EL Rule 8 + G.O. 35",
-                    style = MaterialTheme.typography.labelLarge,
-                    lineHeight = 15.sp,
-                    color = elLabelColor,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis
-                  )
-                  Text(
-                    text = "+15d/Half-Yr • 15d Cash",
-                    style = MaterialTheme.typography.titleMedium,
-                    lineHeight = 19.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = neu.textPrimary,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis
-                  )
-                  Text(
-                    text = "${serviceAccount.elTotalTaken2023To2026}d used • Surrender Oct '25+",
-                    fontSize = 11.sp,
-                    lineHeight = 14.sp,
-                    color = neu.textSecondary,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis
-                  )
-                }
-              }
-
-              Box(
-                modifier = Modifier
-                  .weight(1f)
-                  .fillMaxHeight()
-                  .neumorphicInset(
-                    shape = IosSharpButtonShape,
-                    depth = 2.dp,
-                    blurRadius = 4.dp,
-                    accentTint = BadgeMlOrange,
-                    accentTintAlpha = 0.08f,
-                    borderColor = BadgeMlOrange.copy(alpha = 0.28f),
-                    neu = neu
-                  )
-              ) {
-                Column(
-                  modifier = Modifier
-                    .fillMaxSize()
-                    .padding(12.dp),
-                  verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                  Text(
-                    text = "Medical Leave (UEL-MC)",
-                    style = MaterialTheme.typography.labelLarge,
-                    lineHeight = 15.sp,
-                    color = BadgeMlOrange,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis
-                  )
-                  Text(
-                    text = "${serviceAccount.mlRemainingCareerQuota} / 540d Left",
-                    style = MaterialTheme.typography.titleMedium,
-                    lineHeight = 19.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = neu.textPrimary,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis
-                  )
-                  Text(
-                    text = "${serviceAccount.mlTotalTaken2023To2026}d used • FR 71 Fitness",
-                    fontSize = 11.sp,
-                    lineHeight = 14.sp,
-                    color = neu.textSecondary,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis
-                  )
-                }
-              }
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            // 2026 Statutory Summary Trio: Maternity (365d), Paternity (15d), COL Annual Cap (20d/yr)
-            Row(
-              modifier = Modifier
-                .fillMaxWidth()
-                .height(androidx.compose.foundation.layout.IntrinsicSize.Min),
-              horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-              listOf(
-                Triple("Maternity", "${serviceAccount.maternityMaxDays}d (1–3rd)", LeaveCategory.MATERNITY.accentColor()),
-                Triple("Paternity", "${serviceAccount.paternityMaxDays}d (<3 Ch)", LeaveCategory.PATERNITY.accentColor()),
-                Triple("COL Annual", "${serviceAccount.colAnnualMaxDays}d/Yr Cap", LeaveCategory.COL.accentColor())
-              ).forEach { (label, valText, pillAccent) ->
-                Box(
-                  modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .neumorphicInset(
-                      shape = IosSharpBadgeShape,
-                      depth = 2.dp,
-                      blurRadius = 4.dp,
-                      accentTint = pillAccent,
-                      accentTintAlpha = 0.08f,
-                      borderColor = pillAccent.copy(alpha = 0.28f),
-                      neu = neu
-                    )
-                    .padding(horizontal = 8.dp, vertical = 8.dp)
-                ) {
-                  Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                      text = label,
-                      fontSize = 10.sp,
-                      fontWeight = FontWeight.Bold,
-                      color = pillAccent,
-                      maxLines = 1,
-                      softWrap = false,
-                      overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                      text = valText,
-                      fontSize = 12.sp,
-                      fontWeight = FontWeight.ExtraBold,
-                      color = neu.textPrimary,
-                      maxLines = 1,
-                      softWrap = false,
-                      overflow = TextOverflow.Ellipsis
-                    )
-                  }
-                }
-              }
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            Text(
-              text = "CORE LEAVE & ATTENDANCE ACCOUNTS",
-              style = MaterialTheme.typography.labelMedium,
-              fontWeight = FontWeight.ExtraBold,
-              color = neu.primaryAccent
-            )
-
-            ruleSpecs.filter {
-              it.category in listOf(
-                LeaveCategory.EL,
-                LeaveCategory.ML,
-                LeaveCategory.CL,
-                LeaveCategory.COL,
-                LeaveCategory.RH,
-                LeaveCategory.UEL_PA
-              )
-            }.forEach { spec ->
-              Column(
-                modifier = Modifier
-                  .fillMaxWidth()
-                  .padding(vertical = 4.dp)
-                  .neumorphicInset(
-                    shape = IosSharpButtonShape,
-                    depth = 2.dp,
-                    blurRadius = 4.dp,
-                    neu = neu
-                  )
-                  .padding(10.dp),
-                verticalArrangement = Arrangement.spacedBy(3.dp)
-              ) {
-                Row(
-                  modifier = Modifier.fillMaxWidth(),
-                  horizontalArrangement = Arrangement.SpaceBetween,
-                  verticalAlignment = Alignment.CenterVertically
-                ) {
-                  Text(
-                    text = "${spec.category.shortLabel} — ${spec.category.fullTitle}",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = spec.category.accentColor(),
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                      .weight(1f)
-                      .padding(end = 8.dp)
-                  )
-                  Text(
-                    text = "Max Spell: ${spec.maxContinuousStretchDays}d",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontSize = 11.sp,
-                    color = neu.textPrimary,
-                    maxLines = 1,
-                    softWrap = false
-                  )
-                }
-                Text(
-                  text = spec.statutoryCitation,
-                  fontSize = 10.sp,
-                  color = neu.primaryAccent,
-                  fontWeight = FontWeight.SemiBold
-                )
-                Text(
-                  text = spec.medicalOfficerSpecialClause,
-                  style = MaterialTheme.typography.bodyMedium,
-                  fontSize = 11.sp,
-                  color = neu.textSecondary
-                )
-              }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            Text(
-              text = "SPECIAL LEAVES & LATEST 2025–2026 TN G.O. AMENDMENTS",
-              style = MaterialTheme.typography.labelMedium,
-              fontWeight = FontWeight.ExtraBold,
-              color = neu.primaryAccent
-            )
-
-            specialLeaveSpecs.forEach { sp ->
-              val spAccent = sp.linkedCategory?.accentColor() ?: neu.primaryAccent
-              Column(
-                modifier = Modifier
-                  .fillMaxWidth()
-                  .padding(vertical = 4.dp)
-                  .neumorphicInset(
-                    shape = IosSharpButtonShape,
-                    depth = 2.dp,
-                    blurRadius = 4.dp,
-                    accentTint = spAccent,
-                    accentTintAlpha = 0.05f,
-                    borderColor = spAccent.copy(alpha = 0.24f),
-                    neu = neu
-                  )
-                  .padding(10.dp),
-                verticalArrangement = Arrangement.spacedBy(3.dp)
-              ) {
-                Row(
-                  modifier = Modifier.fillMaxWidth(),
-                  horizontalArrangement = Arrangement.SpaceBetween,
-                  verticalAlignment = Alignment.CenterVertically
-                ) {
-                  Text(
-                    text = sp.title,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = spAccent,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                      .weight(1f)
-                      .padding(end = 8.dp)
-                  )
-                  Box(
-                    modifier = Modifier
-                      .neumorphicExtruded(
-                        shape = IosSharpMicroShape,
-                        elevation = 1.5.dp,
-                        blurRadius = 3.dp,
-                        accentTint = spAccent,
-                        accentTintAlpha = 0.14f,
-                        borderAlpha = 0.35f,
-                        neu = neu
-                      )
-                      .padding(horizontal = 7.dp, vertical = 3.dp)
-                  ) {
-                    Text(
-                      text = sp.entitlementBadge,
-                      fontSize = 10.sp,
-                      fontWeight = FontWeight.ExtraBold,
-                      color = spAccent,
-                      maxLines = 1,
-                      softWrap = false
-                    )
-                  }
-                }
-                Text(
-                  text = "${sp.statutorySection} • ${sp.goReference}",
-                  fontSize = 10.sp,
-                  color = neu.primaryAccent,
-                  fontWeight = FontWeight.SemiBold
-                )
-                Text(
-                  text = sp.eligibilityCriteria,
-                  style = MaterialTheme.typography.bodyMedium,
-                  fontSize = 11.sp,
-                  color = neu.textPrimary
-                )
-                Text(
-                  text = "${sp.payAndEncashmentRule} ${sp.combinationAndHolidayRule}",
-                  style = MaterialTheme.typography.bodyMedium,
-                  fontSize = 10.5.sp,
-                  color = neu.textSecondary
-                )
-              }
-            }
-          }
         }
       }
     }
@@ -2516,6 +1574,357 @@ fun OptimizerTabScreen(
       onDismiss = { optimizerOfficialDocReq = null },
       onShowFeedback = onShowStatusBanner
     )
+  }
+}
+
+/**
+ * Single authoritative Tamil Nadu Leave Rules 1933, Fundamental Rules & 2025-2026 Amendments
+ * Engine Card (hosted exclusively inside Advisor -> TN Rules 2026).
+ */
+@Composable
+fun TnLeaveRules2026StatutoryEngineCard(
+  allRecords: List<LeaveRecord>
+) {
+  val neu = LocalNeumorphicColors.current
+  val serviceAccount = remember(allRecords) {
+    com.example.domain.TamilNaduLeaveRulesService.computeServiceLeaveAccount(allRecords)
+  }
+  val ruleSpecs = remember {
+    com.example.domain.TamilNaduLeaveRulesService.getAllRuleSpecs()
+  }
+  val specialLeaveSpecs = remember {
+    com.example.domain.TamilNaduLeaveRulesService.getAllSpecialLeaveRules()
+  }
+
+  ExecutiveCollapsibleAccordionCard(
+    icon = Icons.Default.Verified,
+    accent = SkyPrimary,
+    title = "TN Leave Rules 1933 & 2026 Amendments",
+    subtitle = "EL Surrender 15d (G.O.35), Maternity 365d, Paternity 15d, COL 20d/yr, SCL & UEL-PA",
+    badgeText = "2026 FR",
+    initiallyExpanded = true
+  ) {
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .height(androidx.compose.foundation.layout.IntrinsicSize.Min),
+      horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+      val elLabelColor = if (neu.isDark) Color(0xFF94A3B8) else BadgeElNeutral
+      Box(
+        modifier = Modifier
+          .weight(1f)
+          .fillMaxHeight()
+          .neumorphicInset(
+            shape = IosSharpButtonShape,
+            depth = 2.dp,
+            blurRadius = 4.dp,
+            accentTint = BadgeElNeutral,
+            accentTintAlpha = 0.08f,
+            borderColor = BadgeElNeutral.copy(alpha = 0.25f),
+            neu = neu
+          )
+      ) {
+        Column(
+          modifier = Modifier
+            .fillMaxSize()
+            .padding(12.dp),
+          verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+          Text(
+            text = "EL Rule 8 + G.O. 35",
+            style = MaterialTheme.typography.labelLarge,
+            lineHeight = 15.sp,
+            color = elLabelColor,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
+          )
+          Text(
+            text = "+15d/Half-Yr • 15d Cash",
+            style = MaterialTheme.typography.titleMedium,
+            lineHeight = 19.sp,
+            fontWeight = FontWeight.Bold,
+            color = neu.textPrimary,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
+          )
+          Text(
+            text = "${serviceAccount.elTotalTaken2023To2026}d used • Surrender Oct '25+",
+            fontSize = 11.sp,
+            lineHeight = 14.sp,
+            color = neu.textSecondary,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
+          )
+        }
+      }
+
+      Box(
+        modifier = Modifier
+          .weight(1f)
+          .fillMaxHeight()
+          .neumorphicInset(
+            shape = IosSharpButtonShape,
+            depth = 2.dp,
+            blurRadius = 4.dp,
+            accentTint = BadgeMlOrange,
+            accentTintAlpha = 0.08f,
+            borderColor = BadgeMlOrange.copy(alpha = 0.28f),
+            neu = neu
+          )
+      ) {
+        Column(
+          modifier = Modifier
+            .fillMaxSize()
+            .padding(12.dp),
+          verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+          Text(
+            text = "Medical Leave (UEL-MC)",
+            style = MaterialTheme.typography.labelLarge,
+            lineHeight = 15.sp,
+            color = BadgeMlOrange,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
+          )
+          Text(
+            text = "${serviceAccount.mlRemainingCareerQuota} / 540d Left",
+            style = MaterialTheme.typography.titleMedium,
+            lineHeight = 19.sp,
+            fontWeight = FontWeight.Bold,
+            color = neu.textPrimary,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
+          )
+          Text(
+            text = "${serviceAccount.mlTotalTaken2023To2026}d used • FR 71 Fitness",
+            fontSize = 11.sp,
+            lineHeight = 14.sp,
+            color = neu.textSecondary,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
+          )
+        }
+      }
+    }
+
+    Spacer(modifier = Modifier.height(8.dp))
+
+    // 2026 Statutory Summary Trio: Maternity (365d), Paternity (15d), COL Annual Cap (20d/yr)
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .height(androidx.compose.foundation.layout.IntrinsicSize.Min),
+      horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+      listOf(
+        Triple("Maternity", "${serviceAccount.maternityMaxDays}d (1–3rd)", LeaveCategory.MATERNITY.accentColor()),
+        Triple("Paternity", "${serviceAccount.paternityMaxDays}d (<3 Ch)", LeaveCategory.PATERNITY.accentColor()),
+        Triple("COL Annual", "${serviceAccount.colAnnualMaxDays}d/Yr Cap", LeaveCategory.COL.accentColor())
+      ).forEach { (label, valText, pillAccent) ->
+        Box(
+          modifier = Modifier
+            .weight(1f)
+            .fillMaxHeight()
+            .neumorphicInset(
+              shape = IosSharpBadgeShape,
+              depth = 2.dp,
+              blurRadius = 4.dp,
+              accentTint = pillAccent,
+              accentTintAlpha = 0.08f,
+              borderColor = pillAccent.copy(alpha = 0.28f),
+              neu = neu
+            )
+            .padding(horizontal = 8.dp, vertical = 8.dp)
+        ) {
+          Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+              text = label,
+              fontSize = 10.sp,
+              fontWeight = FontWeight.Bold,
+              color = pillAccent,
+              maxLines = 1,
+              softWrap = false,
+              overflow = TextOverflow.Ellipsis
+            )
+            Text(
+              text = valText,
+              fontSize = 12.sp,
+              fontWeight = FontWeight.ExtraBold,
+              color = neu.textPrimary,
+              maxLines = 1,
+              softWrap = false,
+              overflow = TextOverflow.Ellipsis
+            )
+          }
+        }
+      }
+    }
+
+    Spacer(modifier = Modifier.height(10.dp))
+
+    Text(
+      text = "CORE LEAVE & ATTENDANCE ACCOUNTS",
+      style = MaterialTheme.typography.labelMedium,
+      fontWeight = FontWeight.ExtraBold,
+      color = neu.primaryAccent
+    )
+
+    ruleSpecs.filter {
+      it.category in listOf(
+        LeaveCategory.EL,
+        LeaveCategory.ML,
+        LeaveCategory.CL,
+        LeaveCategory.COL,
+        LeaveCategory.RH,
+        LeaveCategory.UEL_PA
+      )
+    }.forEach { spec ->
+      Column(
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(vertical = 4.dp)
+          .neumorphicInset(
+            shape = IosSharpButtonShape,
+            depth = 2.dp,
+            blurRadius = 4.dp,
+            neu = neu
+          )
+          .padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp)
+      ) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          Text(
+            text = "${spec.category.shortLabel} — ${spec.category.fullTitle}",
+            style = MaterialTheme.typography.labelLarge,
+            color = spec.category.accentColor(),
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+              .weight(1f)
+              .padding(end = 8.dp)
+          )
+          Text(
+            text = "Max Spell: ${spec.maxContinuousStretchDays}d",
+            style = MaterialTheme.typography.labelMedium,
+            fontSize = 11.sp,
+            color = neu.textPrimary,
+            maxLines = 1,
+            softWrap = false
+          )
+        }
+        Text(
+          text = spec.statutoryCitation,
+          fontSize = 10.sp,
+          color = neu.primaryAccent,
+          fontWeight = FontWeight.SemiBold
+        )
+        Text(
+          text = spec.medicalOfficerSpecialClause,
+          style = MaterialTheme.typography.bodyMedium,
+          fontSize = 11.sp,
+          color = neu.textSecondary
+        )
+      }
+    }
+
+    Spacer(modifier = Modifier.height(12.dp))
+
+    Text(
+      text = "SPECIAL LEAVES & LATEST 2025–2026 TN G.O. AMENDMENTS",
+      style = MaterialTheme.typography.labelMedium,
+      fontWeight = FontWeight.ExtraBold,
+      color = neu.primaryAccent
+    )
+
+    specialLeaveSpecs.forEach { sp ->
+      val spAccent = sp.linkedCategory?.accentColor() ?: neu.primaryAccent
+      Column(
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(vertical = 4.dp)
+          .neumorphicInset(
+            shape = IosSharpButtonShape,
+            depth = 2.dp,
+            blurRadius = 4.dp,
+            accentTint = spAccent,
+            accentTintAlpha = 0.05f,
+            borderColor = spAccent.copy(alpha = 0.24f),
+            neu = neu
+          )
+          .padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp)
+      ) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          Text(
+            text = sp.title,
+            style = MaterialTheme.typography.labelLarge,
+            color = spAccent,
+            fontWeight = FontWeight.Bold,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+              .weight(1f)
+              .padding(end = 8.dp)
+          )
+          Box(
+            modifier = Modifier
+              .neumorphicExtruded(
+                shape = IosSharpMicroShape,
+                elevation = 1.5.dp,
+                blurRadius = 3.dp,
+                accentTint = spAccent,
+                accentTintAlpha = 0.14f,
+                borderAlpha = 0.35f,
+                neu = neu
+              )
+              .padding(horizontal = 7.dp, vertical = 3.dp)
+          ) {
+            Text(
+              text = sp.entitlementBadge,
+              fontSize = 10.sp,
+              fontWeight = FontWeight.ExtraBold,
+              color = spAccent,
+              maxLines = 1,
+              softWrap = false
+            )
+          }
+        }
+        Text(
+          text = "${sp.statutorySection} • ${sp.goReference}",
+          fontSize = 10.sp,
+          color = neu.primaryAccent,
+          fontWeight = FontWeight.SemiBold
+        )
+        Text(
+          text = sp.eligibilityCriteria,
+          style = MaterialTheme.typography.bodyMedium,
+          fontSize = 11.sp,
+          color = neu.textPrimary
+        )
+        Text(
+          text = "${sp.payAndEncashmentRule} ${sp.combinationAndHolidayRule}",
+          style = MaterialTheme.typography.bodyMedium,
+          fontSize = 10.5.sp,
+          color = neu.textSecondary
+        )
+      }
+    }
   }
 }
 

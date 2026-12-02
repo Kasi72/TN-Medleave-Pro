@@ -580,18 +580,7 @@ fun EnterpriseHolidayDashboardScreen(
       }
     }
 
-    // 2. Background Room DB Sync Card
-    if (holidaySyncStatus != null) {
-      item {
-        HolidaySyncStatusCard(
-          syncStatus = holidaySyncStatus,
-          onTriggerSyncNow = onTriggerHolidaySync,
-          onAddLocalHolidayToRoom = onAddLocalHolidayToRoom
-        )
-      }
-    }
-
-    // 3. Filter Chip Bar (Upcoming | Leave Bridges | Public GH | Restricted RH)
+    // 2. Filter Chip Bar (Upcoming | Leave Bridges | Public GH | Restricted RH)
     item {
       val neu = LocalNeumorphicColors.current
       val ghFilterAccent = if (neu.isDark) BadgeGhLime else Color(0xFF4D7C0F)
