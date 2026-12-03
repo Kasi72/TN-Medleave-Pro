@@ -53,21 +53,25 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.domain.MultiProviderAiConfigStore
 import com.example.domain.TnHolidays2027Catalog
 import com.example.ui.theme.BadgeClGreen
 import com.example.ui.theme.BadgeColCyan
 import com.example.ui.theme.BadgeElNeutral
 import com.example.ui.theme.BadgePlGold
 import com.example.ui.theme.EmeraldOptimal
+import com.example.ui.theme.IosSharpBadgeShape
 import com.example.ui.theme.IosSharpButtonShape
 import com.example.ui.theme.IosSharpCardShape
 import com.example.ui.theme.IosSharpWellShape
+import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalFunctionalActionColors
 import com.example.ui.theme.LocalNeumorphicColors
 
@@ -76,7 +80,14 @@ fun AiAdvisorChatTabScreen(
   leaveState: LeaveUiState.Success,
   chatViewModel: AiChatViewModel
 ) {
+  val context = LocalContext.current
+  LaunchedEffect(Unit) {
+    MultiProviderAiConfigStore.ensureHydrated(context)
+  }
+
   val chatState by chatViewModel.chatState.collectAsStateWithLifecycle()
+  val providerConfig by MultiProviderAiConfigStore.configFlow.collectAsStateWithLifecycle()
+  val lastAnsweredBadge by MultiProviderAiConfigStore.lastAnsweredEngineBadge.collectAsStateWithLifecycle()
   var inputPrompt by rememberSaveable { mutableStateOf("") }
   var selectedSubTab by rememberSaveable { mutableIntStateOf(0) }
   val listState = rememberLazyListState()
@@ -140,6 +151,16 @@ fun AiAdvisorChatTabScreen(
     when (selectedSubTab) {
       0 -> {
         val neu = LocalNeumorphicColors.current
+        val resolvedEngineBadge = providerConfig.headerStatusBadge(
+          lastAnsweredBadge ?: chatState.activeEngineBadge.takeIf { it != "Gemini Cloud" }
+        )
+        val isCustomOrFallback = resolvedEngineBadge.contains("Fallback", ignoreCase = true) ||
+          resolvedEngineBadge.contains("OpenRouter", ignoreCase = true) ||
+          resolvedEngineBadge.contains("DeepSeek", ignoreCase = true) ||
+          resolvedEngineBadge.contains("OpenAI", ignoreCase = true) ||
+          resolvedEngineBadge.contains("Custom", ignoreCase = true)
+        val badgeColor = if (isCustomOrFallback) EmeraldOptimal else BadgeColCyan
+
         // Compact Neumorphic Executive Grounding Banner
         Box(
           modifier = Modifier
@@ -186,7 +207,7 @@ fun AiAdvisorChatTabScreen(
                 )
               }
               Spacer(modifier = Modifier.width(10.dp))
-              Column {
+              Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(
                   verticalAlignment = Alignment.CenterVertically,
                   horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -198,12 +219,31 @@ fun AiAdvisorChatTabScreen(
                     fontWeight = FontWeight.Bold,
                     fontSize = 10.sp
                   )
-                  Text(
-                    text = "• Grounded (${leaveState.allRecords.size} entries)",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = neu.textSecondary,
-                    fontSize = 10.sp
-                  )
+                  Box(
+                    modifier = Modifier
+                      .neumorphicInset(
+                        shape = IosSharpBadgeShape,
+                        depth = 1.5.dp,
+                        blurRadius = 3.dp,
+                        accentTint = badgeColor,
+                        accentTintAlpha = 0.12f,
+                        borderColor = badgeColor.copy(alpha = 0.35f),
+                        neu = neu
+                      )
+                      .testTag("advisor_active_engine_badge")
+                  ) {
+                    Text(
+                      text = resolvedEngineBadge,
+                      fontFamily = JetBrainsMonoFontFamily,
+                      fontSize = 9.sp,
+                      fontWeight = FontWeight.ExtraBold,
+                      color = badgeColor,
+                      maxLines = 1,
+                      softWrap = false,
+                      overflow = TextOverflow.Ellipsis,
+                      modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                    )
+                  }
                 }
                 Text(
                   text = "2026 Left: ${formatDoubleDays(remCl2026)} CL, $remRh2026 RH, ${auditYear.availableUnusedGhCount} GH • 2027 DB: $gh2027Count GH, $rh2027Count RL",

@@ -1722,6 +1722,11 @@ private fun AppConfigSecurityAndExportSubTab(
     verticalArrangement = Arrangement.spacedBy(14.dp),
     modifier = Modifier.testTag("settings_app_config_section")
   ) {
+    // 0. Multi-Provider AI Engine & Custom API Fallback Configuration Card
+    MultiProviderAiSettingsCard(
+      onShowStatusBanner = onShowStatusBanner
+    )
+
     // 1. Application Calculation & Rule Configurations Card
     Box(
       modifier = Modifier

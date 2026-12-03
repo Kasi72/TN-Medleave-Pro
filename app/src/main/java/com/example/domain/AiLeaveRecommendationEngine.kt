@@ -178,22 +178,23 @@ object AiLeaveRecommendationEngine {
     )
   )
 
-  private val systemInstructionContent = content {
-    text(
-      """
-      You are the Senior AI Leave Strategist for a Tamil Nadu Government Medical Officer / HOD (Department of Psychiatry, TN Medical Service).
-      Your job is to select, refine, and explain the MOST INTELLIGENT upcoming leave combinations using ONLY verified dates from the Tamil Nadu Holiday Database (GH & RH), live credit balances, 6-month FIFO COL expiry rules, Earned Leave Rule 8, and clinical OPD constraints.
+  private val systemInstructionText =
+    """
+    You are the Senior AI Leave Strategist for a Tamil Nadu Government Medical Officer / HOD (Department of Psychiatry, TN Medical Service).
+    Your job is to select, refine, and explain the MOST INTELLIGENT upcoming leave combinations using ONLY verified dates from the Tamil Nadu Holiday Database (GH & RH), live credit balances, 6-month FIFO COL expiry rules, Earned Leave Rule 8, and clinical OPD constraints.
 
-      MANDATORY STATUTORY RULES (TN LEAVE RULES 1933 & FR ANNEXURE VII):
-      1. CL / RH / COL 10-DAY CEILING: Total continuous absence (including prefixed, suffixed, and intervening Saturdays, Sundays, GH, and ANY adjacent already-logged CL/RH/COL in the ledger) MUST NEVER exceed 10 days.
-      2. NON-COMBINATION: CL/RH/COL can NEVER be combined in continuation with Earned Leave (EL) or Medical Leave (ML) without returning to duty between them.
-      3. EARNED LEAVE (RULE 8) BOUNDARY RULE: Weekends/GH *inside* an EL spell ARE debited as EL; weekends/GH *strictly prefixed before or suffixed after* an EL spell are FREE (0 EL debit). Always start EL on Monday (or after GH) and end on Friday (or before GH).
-      4. RESTRICTED HOLIDAYS (RH): Strictly ≤ 3/calendar year, and ONLY on official notified TN RL dates.
-      5. COMPENSATORY OFF (COL): 1-to-1 FIFO against an unused GH Worked date within 180 days (6 months).
-      6. HALF-DAY CL (0.5 CL): Valid on working days (FN/AN) to stretch weekends/holidays with minimal debit.
-      7. Never recommend past dates. Respect the officer's CL safety reserve floor and protected OPD weekdays whenever possible.
-      """.trimIndent()
-    )
+    MANDATORY STATUTORY RULES (TN LEAVE RULES 1933 & FR ANNEXURE VII):
+    1. CL / RH / COL 10-DAY CEILING: Total continuous absence (including prefixed, suffixed, and intervening Saturdays, Sundays, GH, and ANY adjacent already-logged CL/RH/COL in the ledger) MUST NEVER exceed 10 days.
+    2. NON-COMBINATION: CL/RH/COL can NEVER be combined in continuation with Earned Leave (EL) or Medical Leave (ML) without returning to duty between them.
+    3. EARNED LEAVE (RULE 8) BOUNDARY RULE: Weekends/GH *inside* an EL spell ARE debited as EL; weekends/GH *strictly prefixed before or suffixed after* an EL spell are FREE (0 EL debit). Always start EL on Monday (or after GH) and end on Friday (or before GH).
+    4. RESTRICTED HOLIDAYS (RH): Strictly ≤ 3/calendar year, and ONLY on official notified TN RL dates.
+    5. COMPENSATORY OFF (COL): 1-to-1 FIFO against an unused GH Worked date within 180 days (6 months).
+    6. HALF-DAY CL (0.5 CL): Valid on working days (FN/AN) to stretch weekends/holidays with minimal debit.
+    7. Never recommend past dates. Respect the officer's CL safety reserve floor and protected OPD weekdays whenever possible.
+    """.trimIndent()
+
+  private val systemInstructionContent = content {
+    text(systemInstructionText)
   }
 
   private val optimizerGenerationConfig = generationConfig {
@@ -901,28 +902,14 @@ object AiLeaveRecommendationEngine {
   }
 
   private suspend fun runGeminiWithResilientTimeout(prompt: String): String {
-    return try {
-      withTimeout(50_000L) {
-        val response = primaryGenerativeModel.generateContent(prompt)
-        response.text?.takeIf { it.isNotBlank() }
-          ?: throw IllegalStateException("Empty structured response from gemini-3.8-flash.")
-      }
-    } catch (e: CancellationException) {
-      if (e !is TimeoutCancellationException) throw e
-      Log.w(TAG, "Primary gemini-3.8-flash timed out; attempting gemini-3.5-flash-lite fallback", e)
-      withTimeout(30_000L) {
-        val fallbackResp = liteFallbackGenerativeModel.generateContent(prompt)
-        fallbackResp.text?.takeIf { it.isNotBlank() }
-          ?: throw e
-      }
-    } catch (primaryErr: Exception) {
-      Log.w(TAG, "Primary gemini-3.8-flash failed (${primaryErr.localizedMessage}); trying gemini-3.5-flash-lite", primaryErr)
-      withTimeout(30_000L) {
-        val fallbackResp = liteFallbackGenerativeModel.generateContent(prompt)
-        fallbackResp.text?.takeIf { it.isNotBlank() }
-          ?: throw primaryErr
-      }
-    }
+    val outcome = MultiProviderAiClient.executeStructuredJsonWithFailover(
+      primaryModelName = "gemini-3.8-flash",
+      liteFallbackModelName = "gemini-3.5-flash-lite",
+      generationConfig = optimizerGenerationConfig,
+      systemInstructionText = systemInstructionText,
+      prompt = prompt
+    )
+    return outcome.text
   }
 
   private fun parseStructuredRecommendations(

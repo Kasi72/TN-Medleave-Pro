@@ -181,6 +181,10 @@ fun MainFeatureHost(
   val scope = rememberCoroutineScope()
   val credentialManager = remember { CredentialManager.create(context) }
 
+  LaunchedEffect(Unit) {
+    com.example.domain.MultiProviderAiConfigStore.ensureHydrated(context)
+  }
+
   val viewModel: LeaveViewModel = viewModel(
     key = currentUserId,
     factory = viewModelFactory {

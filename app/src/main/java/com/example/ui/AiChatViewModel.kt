@@ -4,12 +4,11 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.ColGhAuditSummary
+import com.example.domain.AiChatHistoryTurn
+import com.example.domain.MultiProviderAiClient
+import com.example.domain.MultiProviderAiConfigStore
 import com.example.domain.TamilNaduLeaveRulesService
 import com.example.domain.YearCreditSummary
-import com.google.firebase.Firebase
-import com.google.firebase.ai.ai
-import com.google.firebase.ai.type.Content
-import com.google.firebase.ai.type.content
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
@@ -18,7 +17,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeout
 
 enum class GeminiModelTier(
   val modelName: String,
@@ -52,6 +50,8 @@ data class ChatMessageItem(
 
 data class AiChatUiState(
   val selectedTier: GeminiModelTier = GeminiModelTier.GENERAL,
+  val activeEngineBadge: String = "Gemini Cloud",
+  val usedFallbackOnLastTurn: Boolean = false,
   val messages: List<ChatMessageItem> = listOf(
     ChatMessageItem(
       isUser = false,
@@ -108,7 +108,8 @@ class AiChatViewModel : ViewModel() {
 
   fun clearConversation() {
     val tier = _chatState.value.selectedTier
-    _chatState.value = AiChatUiState(selectedTier = tier)
+    val currentBadge = _chatState.value.activeEngineBadge
+    _chatState.value = AiChatUiState(selectedTier = tier, activeEngineBadge = currentBadge)
   }
 
   fun sendMessage(userPrompt: String) {
@@ -135,42 +136,48 @@ class AiChatViewModel : ViewModel() {
     viewModelScope.launch {
       try {
         val systemPromptText = buildSystemInstruction()
-        val model = Firebase.ai.generativeModel(
-          modelName = activeTier.modelName,
-          systemInstruction = content { text(systemPromptText) }
-        )
-
-        val historyContent: List<Content> = priorMessages
+        val historyTurns = priorMessages
           .filter { !it.isError }
           .map { msg ->
-            content(role = if (msg.isUser) "user" else "model") {
-              text(msg.text)
-            }
+            AiChatHistoryTurn(
+              isUser = msg.isUser,
+              text = msg.text
+            )
           }
 
-        val chat = model.startChat(history = historyContent)
-        val response = withTimeout(60_000L) {
-          chat.sendMessage(trimmed)
-        }
+        val outcome = MultiProviderAiClient.executeChatWithFailover(
+          primaryModelName = activeTier.modelName,
+          primaryDisplayName = activeTier.displayName,
+          systemInstruction = systemPromptText,
+          history = historyTurns,
+          userPrompt = trimmed
+        )
 
-        val replyText = response.text?.takeIf { it.isNotBlank() }
+        val replyText = outcome.text.takeIf { it.isNotBlank() }
           ?: "I processed your request under Tamil Nadu Leave Rules, 1933, but received an empty response. Please try rephrasing."
 
         val botMessage = ChatMessageItem(
           isUser = false,
           text = replyText,
-          modelLabel = activeTier.displayName
+          modelLabel = outcome.modelBubbleLabel
         )
 
         _chatState.update {
           it.copy(
             messages = it.messages + botMessage,
+            activeEngineBadge = outcome.engineBadge,
+            usedFallbackOnLastTurn = outcome.usedCustomProvider || outcome.wasFailover,
             isGenerating = false
           )
         }
       } catch (e: TimeoutCancellationException) {
-        Log.e("AiChatViewModel", "Gemini request timed out", e)
-        val timeoutMsg = "The AI Advisor request timed out after 60 seconds. Please try switching to Fast 3.5 Lite or sending a shorter query."
+        Log.e("AiChatViewModel", "AI request timed out", e)
+        val hasFallback = MultiProviderAiConfigStore.currentConfig().isFallbackReady
+        val timeoutMsg = if (hasFallback) {
+          "Both primary Gemini Cloud and custom fallback provider timed out. Please check your network or provider endpoint in Settings → Security & Account."
+        } else {
+          "The AI Advisor request timed out after 50 seconds. You can configure an OpenRouter or DeepSeek fallback key in Settings → Security & Account."
+        }
         _chatState.update {
           it.copy(
             messages = it.messages + ChatMessageItem(
@@ -186,8 +193,14 @@ class AiChatViewModel : ViewModel() {
       } catch (e: CancellationException) {
         throw e
       } catch (e: Exception) {
-        Log.e("AiChatViewModel", "Gemini chat error", e)
-        val errText = "Unable to reach Firebase AI Logic (${activeTier.modelName}): ${e.localizedMessage ?: "Unknown error"}"
+        Log.e("AiChatViewModel", "AI chat error", e)
+        val hasFallback = MultiProviderAiConfigStore.currentConfig().isFallbackReady
+        val hint = if (!hasFallback) {
+          " (Tip: Add an OpenRouter or DeepSeek API key in Settings → Security & Account for automatic failover.)"
+        } else {
+          ""
+        }
+        val errText = "Unable to complete AI request (${activeTier.modelName}): ${e.localizedMessage ?: "Unknown error"}$hint"
         _chatState.update {
           it.copy(
             messages = it.messages + ChatMessageItem(
