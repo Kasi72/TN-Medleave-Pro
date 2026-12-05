@@ -88,8 +88,17 @@ class CrossYearBridgeAndDocumentEngineTest {
 
     assertTrue(leaveLetterBody.contains("Ref: ...../Psy/GECH/2027"))
     assertTrue(leaveLetterBody.contains("Place: Perundurai"))
-    assertTrue(leaveLetterBody.contains("From\nDr. P. Kasikrishnaraja\nAssociate Professor, Department of Psychiatry\nGovernment Erode Medical College and Hospital\nPerundurai, Erode District"))
-    assertTrue(leaveLetterBody.contains("To\nThe Dean\nGovernment Erode Medical College and Hospital\nPerundurai, Erode District"))
+    assertTrue(leaveLetterBody.contains("────────────────────"))
+    assertTrue(
+      leaveLetterBody.contains(
+        "From\n    Dr. P. Kasikrishnaraja\n    Associate Professor, Department of Psychiatry\n    Government Erode Medical College and Hospital\n    Perundurai, Erode District"
+      )
+    )
+    assertTrue(
+      leaveLetterBody.contains(
+        "To\n    The Dean\n    Government Erode Medical College and Hospital\n    Perundurai, Erode District"
+      )
+    )
     assertTrue(leaveLetterBody.contains("Sub. Request for one day of restricted holiday leave on 14.01.2027 and one day of casual leave on 18.01.2027 - Reg."))
     assertTrue(leaveLetterBody.contains("I request you to kindly grant me one day of restricted holiday leave on 14.01.2027 and one day of casual leave on 18.01.2027 due to personal reasons. I will make the necessary arrangements to ensure that my duties are covered during my absence."))
     assertTrue(leaveLetterBody.contains("Yours faithfully,"))

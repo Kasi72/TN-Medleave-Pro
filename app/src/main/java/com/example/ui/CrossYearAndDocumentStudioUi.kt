@@ -10,6 +10,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -30,6 +31,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -1692,27 +1694,250 @@ fun OfficialLeaveDocumentStudioDialog(
           }
         }
 
-        // 4. Carved 3D Document Preview Well
-        Box(
-          modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 180.dp, max = 280.dp)
-            .neumorphicInset(
-              shape = IosSharpWellShape,
-              depth = 2.5.dp,
-              blurRadius = 5.dp,
-              neu = neu
+        // 4. Document Preview Well (Authentic White A4 Serif Sheet for Leave Letter A4 view; Carved Monospace Well for WhatsApp/Memo)
+        if (activeMode == OfficialDocumentMode.FORMAL_LEAVE_APPLICATION && !previewWhatsAppFormat) {
+          val todayDotStr = remember {
+            java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy"))
+          }
+          val leaveYear = remember(currentRequest.startDateIso) {
+            currentRequest.startDateIso.trim().take(4).takeIf { it.length == 4 && it.all(Char::isDigit) }
+              ?: java.time.LocalDate.now().year.toString()
+          }
+          val refLine = currentRequest.sanctionOrderRef.takeIf { it.isNotBlank() } ?: "...../Psy/GECH/$leaveYear"
+          val deptFull = remember(currentRequest.department) {
+            OfficialLeaveDocumentEngine.formatDepartmentWithPrefix(currentRequest.department)
+          }
+          val cleanInst = remember(currentRequest.institution) {
+            OfficialLeaveDocumentEngine.formatCleanInstitutionName(currentRequest.institution)
+          }
+          val (subjectLine, bodyLeaveClause) = remember(currentRequest) {
+            OfficialLeaveDocumentEngine.buildTemplateSubjectAndBodyClause(currentRequest)
+          }
+
+          Box(
+            modifier = Modifier
+              .fillMaxWidth()
+              .heightIn(min = 240.dp, max = 340.dp)
+              .clip(RoundedCornerShape(10.dp))
+              .background(Color.White)
+              .border(1.dp, Color(0xFFCBD5E1), RoundedCornerShape(10.dp))
+              .verticalScroll(rememberScrollState())
+              .padding(horizontal = 18.dp, vertical = 16.dp)
+              .testTag("exact_a4_leave_letter_sheet_preview")
+          ) {
+            val serifFamily = androidx.compose.ui.text.font.FontFamily.Serif
+            val inkColor = Color(0xFF0F172A)
+            Column(
+              modifier = Modifier.fillMaxWidth(),
+              verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+              // Top Row: Ref on Left, Date & Place on Right
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top
+              ) {
+                Text(
+                  text = "Ref: $refLine",
+                  fontFamily = serifFamily,
+                  fontSize = 11.sp,
+                  color = inkColor
+                )
+                Column(horizontalAlignment = Alignment.End) {
+                  Text(
+                    text = "Date: $todayDotStr",
+                    fontFamily = serifFamily,
+                    fontSize = 11.sp,
+                    color = inkColor
+                  )
+                  Text(
+                    text = "Place: ${currentRequest.placeLine}",
+                    fontFamily = serifFamily,
+                    fontSize = 11.sp,
+                    color = inkColor
+                  )
+                }
+              }
+
+              // Horizontal Rule directly below header
+              Box(
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .height(1.dp)
+                  .background(Color(0xFF1E293B))
+              )
+
+              Spacer(modifier = Modifier.height(2.dp))
+
+              // From Block (Bold label + indented block with Bold Officer Name)
+              Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                  text = "From",
+                  fontFamily = serifFamily,
+                  fontWeight = FontWeight.Bold,
+                  fontSize = 11.5.sp,
+                  color = inkColor
+                )
+                Column(
+                  modifier = Modifier.padding(start = 18.dp),
+                  verticalArrangement = Arrangement.spacedBy(1.5.dp)
+                ) {
+                  Text(
+                    text = currentRequest.officerName,
+                    fontFamily = serifFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.5.sp,
+                    color = inkColor
+                  )
+                  Text(
+                    text = "${currentRequest.designation}, $deptFull",
+                    fontFamily = serifFamily,
+                    fontSize = 11.sp,
+                    color = inkColor
+                  )
+                  Text(
+                    text = cleanInst,
+                    fontFamily = serifFamily,
+                    fontSize = 11.sp,
+                    color = inkColor
+                  )
+                  Text(
+                    text = currentRequest.districtLine,
+                    fontFamily = serifFamily,
+                    fontSize = 11.sp,
+                    color = inkColor
+                  )
+                }
+              }
+
+              Spacer(modifier = Modifier.height(2.dp))
+
+              // To Block (Bold label + indented block with Bold "The Dean")
+              Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                  text = "To",
+                  fontFamily = serifFamily,
+                  fontWeight = FontWeight.Bold,
+                  fontSize = 11.5.sp,
+                  color = inkColor
+                )
+                Column(
+                  modifier = Modifier.padding(start = 18.dp),
+                  verticalArrangement = Arrangement.spacedBy(1.5.dp)
+                ) {
+                  Text(
+                    text = "The Dean",
+                    fontFamily = serifFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.5.sp,
+                    color = inkColor
+                  )
+                  Text(
+                    text = cleanInst,
+                    fontFamily = serifFamily,
+                    fontSize = 11.sp,
+                    color = inkColor
+                  )
+                  Text(
+                    text = currentRequest.districtLine,
+                    fontFamily = serifFamily,
+                    fontSize = 11.sp,
+                    color = inkColor
+                  )
+                }
+              }
+
+              Spacer(modifier = Modifier.height(4.dp))
+
+              // Bold Subject Line
+              Text(
+                text = subjectLine,
+                fontFamily = serifFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 11.5.sp,
+                lineHeight = 16.sp,
+                color = inkColor
+              )
+
+              // Salutation
+              Text(
+                text = "Respected Sir/Madam,",
+                fontFamily = serifFamily,
+                fontSize = 11.sp,
+                color = inkColor
+              )
+
+              // Indented Body Paragraph
+              Text(
+                text = "      I request you to kindly grant me $bodyLeaveClause due to ${currentRequest.leaveReasonText.ifBlank { "personal reasons" }}. I will make the necessary arrangements to ensure that my duties are covered during my absence.",
+                fontFamily = serifFamily,
+                fontSize = 11.sp,
+                lineHeight = 17.sp,
+                color = inkColor
+              )
+
+              Spacer(modifier = Modifier.height(10.dp))
+
+              // Right-Column Left-Aligned Signature Block
+              Row(modifier = Modifier.fillMaxWidth()) {
+                Spacer(modifier = Modifier.weight(0.46f))
+                Column(
+                  modifier = Modifier.weight(0.54f),
+                  horizontalAlignment = Alignment.Start,
+                  verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                  Text(
+                    text = "Yours faithfully,",
+                    fontFamily = serifFamily,
+                    fontSize = 11.sp,
+                    color = inkColor
+                  )
+                  Spacer(modifier = Modifier.height(14.dp))
+                  Text(
+                    text = "[Signature]",
+                    fontFamily = serifFamily,
+                    fontSize = 10.5.sp,
+                    color = Color(0xFF475569)
+                  )
+                  Text(
+                    text = currentRequest.officerName,
+                    fontFamily = serifFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.5.sp,
+                    color = inkColor
+                  )
+                  Text(
+                    text = "${currentRequest.designation}, $deptFull",
+                    fontFamily = serifFamily,
+                    fontSize = 10.5.sp,
+                    color = inkColor
+                  )
+                }
+              }
+            }
+          }
+        } else {
+          Box(
+            modifier = Modifier
+              .fillMaxWidth()
+              .heightIn(min = 180.dp, max = 280.dp)
+              .neumorphicInset(
+                shape = IosSharpWellShape,
+                depth = 2.5.dp,
+                blurRadius = 5.dp,
+                neu = neu
+              )
+              .verticalScroll(rememberScrollState())
+              .padding(12.dp)
+          ) {
+            Text(
+              text = previewText,
+              fontFamily = JetBrainsMonoFontFamily,
+              fontSize = 10.5.sp,
+              lineHeight = 15.5.sp,
+              color = neu.textPrimary
             )
-            .verticalScroll(rememberScrollState())
-            .padding(12.dp)
-        ) {
-          Text(
-            text = previewText,
-            fontFamily = JetBrainsMonoFontFamily,
-            fontSize = 10.5.sp,
-            lineHeight = 15.5.sp,
-            color = neu.textPrimary
-          )
+          }
         }
 
         // 5. Dual-Channel 1-Tap Output Buttons: WhatsApp Memo + Official A4 PDF Letterhead

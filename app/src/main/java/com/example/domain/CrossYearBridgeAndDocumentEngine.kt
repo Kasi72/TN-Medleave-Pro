@@ -641,7 +641,7 @@ object OfficialLeaveDocumentEngine {
     }
   }
 
-  private fun formatDepartmentWithPrefix(department: String): String {
+  internal fun formatDepartmentWithPrefix(department: String): String {
     val trimmed = department.trim()
     return if (trimmed.startsWith("Department of", ignoreCase = true)) {
       trimmed
@@ -650,7 +650,7 @@ object OfficialLeaveDocumentEngine {
     }
   }
 
-  private fun formatCleanInstitutionName(institution: String): String {
+  internal fun formatCleanInstitutionName(institution: String): String {
     val trimmed = institution.trim()
     return if (trimmed.equals("Govt. Erode Medical College & Hospital, Perundurai", ignoreCase = true)) {
       "Government Erode Medical College and Hospital"
@@ -1011,8 +1011,14 @@ object OfficialLeaveDocumentEngine {
   }
 
   /**
-   * Generates the formal leave letter body text matching the exact uploaded Casual_Leave_Letter_419f0797.pdf template
-   * dynamically populated with the officer's assigned leave dates and leave categories.
+   * Generates the formal leave letter body text matching the exact uploaded leave letter template:
+   *  - Top Row: `Ref: ...../Psy/GECH/<YEAR>` on left, `Date: DD.MM.YYYY` & `Place: Perundurai` on right
+   *  - Horizontal divider line across the header
+   *  - `From` with indented bold `Dr. P. Kasikrishnaraja`, `Associate Professor, Department of Psychiatry`, etc.
+   *  - `To` with indented bold `The Dean`, `Government Erode Medical College and Hospital`, etc.
+   *  - Bold Subject line: `Sub. Request for ... - Reg.`
+   *  - `Respected Sir/Madam,` + first-line indented body paragraph
+   *  - Right-column left-aligned signature block (`Yours faithfully,`, `[Signature]`, bold Officer Name, Designation & Department)
    */
   fun generateFormalLetterBodyText(req: OfficialDocumentRequest): String {
     val todayDotStr = LocalDate.now().format(dotDateFmt)
@@ -1035,33 +1041,35 @@ object OfficialLeaveDocumentEngine {
 
     return when (req.mode) {
       OfficialDocumentMode.FORMAL_LEAVE_APPLICATION -> buildString {
-        appendLine("Ref: $refLine")
-        appendLine("Date: $todayDotStr")
-        appendLine("Place: ${req.placeLine}")
+        appendLine("Ref: $refLine                  Date: $todayDotStr")
+        appendLine("                                           Place: ${req.placeLine}")
+        appendLine("────────────────────────────────────────────────────────────")
         appendLine()
         appendLine("From")
-        appendLine(req.officerName)
-        appendLine("${req.designation}, $deptFull")
-        appendLine(cleanInst)
-        appendLine(req.districtLine)
+        appendLine("    ${req.officerName}")
+        appendLine("    ${req.designation}, $deptFull")
+        appendLine("    $cleanInst")
+        appendLine("    ${req.districtLine}")
         appendLine()
         appendLine("To")
-        appendLine("The Dean")
-        appendLine(cleanInst)
-        appendLine(req.districtLine)
+        appendLine("    The Dean")
+        appendLine("    $cleanInst")
+        appendLine("    ${req.districtLine}")
         appendLine()
         appendLine(subjectLine)
         appendLine()
         appendLine("Respected Sir/Madam,")
         appendLine()
-        appendLine("I request you to kindly grant me $bodyLeaveClause due to ${req.leaveReasonText.ifBlank { "personal reasons" }}. I will make the necessary arrangements to ensure that my duties are covered during my absence.")
+        appendLine("      I request you to kindly grant me $bodyLeaveClause due to ${req.leaveReasonText.ifBlank { "personal reasons" }}. I will make the necessary arrangements to ensure that my duties are covered during my absence.")
         appendLine()
-        appendLine("Yours faithfully,")
         appendLine()
-        appendLine("[Signature]")
-        appendLine(req.officerName)
-        appendLine("${req.designation}, $deptFull")
-      }.trim()
+        appendLine("                                    Yours faithfully,")
+        appendLine()
+        appendLine()
+        appendLine("                                    [Signature]")
+        appendLine("                                    ${req.officerName}")
+        appendLine("                                    ${req.designation}, $deptFull")
+      }.trimEnd()
 
       OfficialDocumentMode.CHARGE_HANDOVER_MEMO -> buildString {
         appendLine(req.mode.pdfHeaderTitle)
@@ -1127,7 +1135,7 @@ object OfficialLeaveDocumentEngine {
   /**
    * Renders an authentic, print-ready A4 Official PDF Document.
    * When req.mode == FORMAL_LEAVE_APPLICATION, renders the EXACT clean white A4 Serif layout
-   * from the user's uploaded Casual_Leave_Letter_419f0797.pdf template.
+   * matching the user's uploaded leave letter template image.
    */
   fun exportAndShareOfficialA4Pdf(
     context: Context,
@@ -1172,14 +1180,15 @@ object OfficialLeaveDocumentEngine {
   }
 
   /**
-   * Draws the exact clean A4 Leave Letter template matching Casual_Leave_Letter_419f0797.pdf:
-   *  - Pure white A4 page, black Serif typography (Times/Georgia style)
-   *  - Top-right: Ref: ...../Psy/GECH/<YEAR>, Date: DD.MM.YYYY, Place: Perundurai
-   *  - Left: From (Bold) + Officer details
-   *  - Left: To (Bold) + The Dean + Institution details
-   *  - Bold Subject line: Sub. Request for <dynamic assigned leave days & types> - Reg.
-   *  - Salutation & Body paragraph
-   *  - Bottom-right: Yours faithfully, [Signature], Bold Officer Name, Designation & Department
+   * Draws the exact clean A4 Leave Letter template matching the user's uploaded reference image:
+   *  - Pure white A4 page, Georgia/Times Serif typography
+   *  - Top-left: `Ref: ...../Psy/GECH/<YEAR>` | Top-right: `Date: DD.MM.YYYY` and `Place: Perundurai`
+   *  - Crisp horizontal rule spanning from leftMargin to rightMargin below the header
+   *  - Left: `From` (Bold), followed by indented (+28pt) Bold `Dr. P. Kasikrishnaraja` and regular address lines
+   *  - Left: `To` (Bold), followed by indented (+28pt) Bold `The Dean` and regular institution lines
+   *  - Bold Subject line: `Sub. Request for <dynamic assigned leave days & types> - Reg.`
+   *  - `Respected Sir/Madam,` and first-line indented (+34pt) body paragraph
+   *  - Right-column left-aligned sign-off block: `Yours faithfully,`, `[Signature]`, Bold Officer Name, and Designation/Dept
    */
   private fun drawExactTemplateLeaveLetterPdf(
     canvas: Canvas,
@@ -1190,20 +1199,32 @@ object OfficialLeaveDocumentEngine {
     // Pure white page background
     canvas.drawColor(Color.WHITE)
 
-    val leftMargin = 60f
-    val rightMargin = a4Width - 60f
+    val leftMargin = 62f
+    val rightMargin = a4Width - 62f
+    val indentedLeft = leftMargin + 28f
+    val firstLineBodyIndent = 34f
     val contentWidth = rightMargin - leftMargin
-    val lineHeight = 19f
+    val lineHeight = 20f
 
     val serifRegular = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-      color = Color.BLACK
+      color = Color.rgb(15, 23, 42)
       textSize = 12f
       typeface = Typeface.create(Typeface.SERIF, Typeface.NORMAL)
     }
     val serifBold = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-      color = Color.BLACK
-      textSize = 12f
+      color = Color.rgb(15, 23, 42)
+      textSize = 12.2f
       typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+    }
+    val serifMuted = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      color = Color.rgb(71, 85, 105)
+      textSize = 12f
+      typeface = Typeface.create(Typeface.SERIF, Typeface.NORMAL)
+    }
+    val rulePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      color = Color.rgb(30, 41, 59)
+      strokeWidth = 1f
+      style = Paint.Style.STROKE
     }
 
     val todayDotStr = LocalDate.now().format(dotDateFmt)
@@ -1214,38 +1235,43 @@ object OfficialLeaveDocumentEngine {
     val cleanInst = formatCleanInstitutionName(req.institution)
     val (subjectLine, bodyLeaveClause) = buildTemplateSubjectAndBodyClause(req)
 
-    // 1. Top-Right Block (Ref / Date / Place)
+    // 1. Top Header Row: Left = Ref, Right = Date & Place
+    var y = 80f
+    serifRegular.textAlign = Paint.Align.LEFT
+    canvas.drawText("Ref: $refLine", leftMargin, y, serifRegular)
+
     serifRegular.textAlign = Paint.Align.RIGHT
-    var y = 72f
-    canvas.drawText("Ref: $refLine", rightMargin, y, serifRegular)
-    y += lineHeight
     canvas.drawText("Date: $todayDotStr", rightMargin, y, serifRegular)
-    y += lineHeight
+    y += 18f
     canvas.drawText("Place: ${req.placeLine}", rightMargin, y, serifRegular)
 
-    // 2. From Block (Left-Aligned)
+    // Horizontal divider line directly under the header block
+    y += 14f
+    canvas.drawLine(leftMargin, y, rightMargin, y, rulePaint)
+
+    // 2. From Block (Left-Aligned label, indented officer lines with bold name)
     serifRegular.textAlign = Paint.Align.LEFT
     serifBold.textAlign = Paint.Align.LEFT
-    y = 148f
-    canvas.drawText("From", leftMargin, y, serifBold)
-    y += lineHeight
-    canvas.drawText(req.officerName, leftMargin, y, serifRegular)
-    y += lineHeight
-    canvas.drawText("${req.designation}, $deptFull", leftMargin, y, serifRegular)
-    y += lineHeight
-    canvas.drawText(cleanInst, leftMargin, y, serifRegular)
-    y += lineHeight
-    canvas.drawText(req.districtLine, leftMargin, y, serifRegular)
-
-    // 3. To Block (Left-Aligned)
     y += 30f
+    canvas.drawText("From", leftMargin, y, serifBold)
+    y += lineHeight + 2f
+    canvas.drawText(req.officerName, indentedLeft, y, serifBold)
+    y += lineHeight
+    canvas.drawText("${req.designation}, $deptFull", indentedLeft, y, serifRegular)
+    y += lineHeight
+    canvas.drawText(cleanInst, indentedLeft, y, serifRegular)
+    y += lineHeight
+    canvas.drawText(req.districtLine, indentedLeft, y, serifRegular)
+
+    // 3. To Block (Left-Aligned label, indented recipient lines with bold "The Dean")
+    y += 28f
     canvas.drawText("To", leftMargin, y, serifBold)
+    y += lineHeight + 2f
+    canvas.drawText("The Dean", indentedLeft, y, serifBold)
     y += lineHeight
-    canvas.drawText("The Dean", leftMargin, y, serifRegular)
+    canvas.drawText(cleanInst, indentedLeft, y, serifRegular)
     y += lineHeight
-    canvas.drawText(cleanInst, leftMargin, y, serifRegular)
-    y += lineHeight
-    canvas.drawText(req.districtLine, leftMargin, y, serifRegular)
+    canvas.drawText(req.districtLine, indentedLeft, y, serifRegular)
 
     // 4. Subject Line (Bold, Word-Wrapped)
     y += 32f
@@ -1256,15 +1282,16 @@ object OfficialLeaveDocumentEngine {
       startY = y,
       maxWidth = contentWidth,
       lineSpacing = lineHeight,
-      paint = serifBold
+      paint = serifBold,
+      firstLineIndent = 0f
     )
 
     // 5. Salutation
-    y += 18f
+    y += 14f
     canvas.drawText("Respected Sir/Madam,", leftMargin, y, serifRegular)
 
-    // 6. Body Paragraph
-    y += 28f
+    // 6. Body Paragraph (First-line indented by +34pt as shown in reference template)
+    y += 26f
     val bodyParagraph = "I request you to kindly grant me $bodyLeaveClause due to ${req.leaveReasonText.ifBlank { "personal reasons" }}. I will make the necessary arrangements to ensure that my duties are covered during my absence."
     y = drawWrappedParagraph(
       canvas = canvas,
@@ -1272,22 +1299,25 @@ object OfficialLeaveDocumentEngine {
       left = leftMargin,
       startY = y,
       maxWidth = contentWidth,
-      lineSpacing = lineHeight,
-      paint = serifRegular
+      lineSpacing = lineHeight + 2f,
+      paint = serifRegular,
+      firstLineIndent = firstLineBodyIndent
     )
 
-    // 7. Bottom-Right Sign-off Block (matching Casual_Leave_Letter_419f0797.pdf)
-    val sigStartY = maxOf(y + 150f, 650f).coerceAtMost(a4Height - 130f)
-    serifRegular.textAlign = Paint.Align.RIGHT
-    serifBold.textAlign = Paint.Align.RIGHT
+    // 7. Bottom-Right Sign-off Block (Left-aligned within the right-hand signature column, matching reference image)
+    val signatureColLeft = (a4Width * 0.485f).coerceAtMost(rightMargin - 210f)
+    val sigStartY = maxOf(y + 44f, 500f).coerceAtMost(a4Height - 140f)
+    serifRegular.textAlign = Paint.Align.LEFT
+    serifBold.textAlign = Paint.Align.LEFT
+    serifMuted.textAlign = Paint.Align.LEFT
 
-    canvas.drawText("Yours faithfully,", rightMargin, sigStartY, serifRegular)
+    canvas.drawText("Yours faithfully,", signatureColLeft, sigStartY, serifRegular)
     val sigLabelY = sigStartY + 46f
-    canvas.drawText("[Signature]", rightMargin, sigLabelY, serifRegular)
-    val nameY = sigLabelY + lineHeight
-    canvas.drawText(req.officerName, rightMargin, nameY, serifBold)
+    canvas.drawText("[Signature]", signatureColLeft, sigLabelY, serifMuted)
+    val nameY = sigLabelY + lineHeight + 2f
+    canvas.drawText(req.officerName, signatureColLeft, nameY, serifBold)
     val desigY = nameY + lineHeight
-    canvas.drawText("${req.designation}, $deptFull", rightMargin, desigY, serifRegular)
+    canvas.drawText("${req.designation}, $deptFull", signatureColLeft, desigY, serifRegular)
   }
 
   private fun drawWrappedParagraph(
@@ -1297,23 +1327,29 @@ object OfficialLeaveDocumentEngine {
     startY: Float,
     maxWidth: Float,
     lineSpacing: Float,
-    paint: Paint
+    paint: Paint,
+    firstLineIndent: Float = 0f
   ): Float {
     var y = startY
     val words = text.split(" ")
     var currentLine = ""
+    var isFirstLine = true
     for (w in words) {
       val candidate = if (currentLine.isEmpty()) w else "$currentLine $w"
-      if (paint.measureText(candidate) <= maxWidth) {
+      val lineAvailableWidth = if (isFirstLine) (maxWidth - firstLineIndent) else maxWidth
+      if (paint.measureText(candidate) <= lineAvailableWidth) {
         currentLine = candidate
       } else {
-        canvas.drawText(currentLine, left, y, paint)
+        val xPos = if (isFirstLine) (left + firstLineIndent) else left
+        canvas.drawText(currentLine, xPos, y, paint)
         y += lineSpacing
         currentLine = w
+        isFirstLine = false
       }
     }
     if (currentLine.isNotEmpty()) {
-      canvas.drawText(currentLine, left, y, paint)
+      val xPos = if (isFirstLine) (left + firstLineIndent) else left
+      canvas.drawText(currentLine, xPos, y, paint)
       y += lineSpacing
     }
     return y
