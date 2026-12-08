@@ -231,8 +231,8 @@ fun SquircleCreditCard(
         elevation = 5.dp,
         blurRadius = 10.dp,
         accentTint = accent,
-        accentTintAlpha = 0.04f,
-        borderAlpha = 0.28f,
+        accentTintAlpha = 0.045f,
+        borderAlpha = 0.34f,
         neu = neu
       )
       .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
@@ -256,16 +256,18 @@ fun SquircleCreditCard(
                 depth = 2.dp,
                 blurRadius = 4.dp,
                 accentTint = accent,
-                accentTintAlpha = 0.12f,
+                accentTintAlpha = 0.14f,
+                borderColor = accent.copy(alpha = 0.28f),
                 neu = neu
               )
           ) {
             Text(
               text = code,
-              style = MaterialTheme.typography.labelMedium,
+              fontFamily = JetBrainsMonoFontFamily,
+              fontSize = 10.sp,
               fontWeight = FontWeight.ExtraBold,
               color = accent,
-              lineHeight = 13.sp,
+              lineHeight = 12.sp,
               maxLines = 1,
               softWrap = false,
               overflow = TextOverflow.Ellipsis,
@@ -308,9 +310,9 @@ fun SquircleCreditCard(
           text = mainStat,
           fontFamily = JetBrainsMonoFontFamily,
           fontWeight = FontWeight.ExtraBold,
-          fontSize = 19.sp,
-          lineHeight = 23.sp,
-          letterSpacing = (-0.3).sp,
+          fontSize = 20.sp,
+          lineHeight = 24.sp,
+          letterSpacing = (-0.4).sp,
           color = neu.textPrimary,
           maxLines = 1,
           softWrap = false,
@@ -321,7 +323,7 @@ fun SquircleCreditCard(
           Text(
             text = title,
             style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.ExtraBold,
             lineHeight = 15.sp,
             color = neu.textPrimary,
             maxLines = 1,
@@ -803,80 +805,124 @@ fun LeaveRecordSquircleRow(
 @Composable
 private fun LedgerCategoryInsetBadge(
   cat: LeaveCategory,
-  accent: Color
+  accent: Color,
+  dateIso: String = ""
 ) {
   val neu = com.example.ui.theme.LocalNeumorphicColors.current
-  val stackedLines: Pair<String, String>? = when (cat) {
-    LeaveCategory.GH_WORKED -> "GH" to "WORKED"
-    LeaveCategory.ON_DUTY -> "ON" to "DUTY"
-    LeaveCategory.IN_LIEU -> "IN" to "LIEU"
-    LeaveCategory.WEEK_OFF -> "WEEK" to "OFF"
-    LeaveCategory.MATERNITY -> "MAT" to "LEAVE"
-    LeaveCategory.PATERNITY -> "PAT" to "LEAVE"
-    LeaveCategory.ADOPTION -> "ADOPT" to "LEAVE"
-    LeaveCategory.SCL -> "SPECIAL" to "CL"
-    LeaveCategory.UEL_PA -> "UEL" to "PA"
-    else -> null
+  val badgeCode = when (cat) {
+    LeaveCategory.GH_WORKED -> "GH DUTY"
+    LeaveCategory.ON_DUTY -> "ON DUTY"
+    LeaveCategory.IN_LIEU -> "IN-LIEU"
+    LeaveCategory.WEEK_OFF -> "WK OFF"
+    LeaveCategory.MATERNITY -> "MAT"
+    LeaveCategory.PATERNITY -> "PAT"
+    LeaveCategory.ADOPTION -> "ADOPT"
+    LeaveCategory.SCL -> "SPL CL"
+    LeaveCategory.UEL_PA -> "UEL-PA"
+    else -> cat.shortLabel
+  }
+
+  val dayAndMonth: Pair<String, String>? = remember(dateIso) {
+    val clean = dateIso.trim()
+    if (clean.length == 10) {
+      runCatching {
+        val ld = java.time.LocalDate.parse(clean)
+        val dayStr = String.format("%02d", ld.dayOfMonth)
+        val monthStr = ld.month.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.ENGLISH).uppercase()
+        dayStr to monthStr
+      }.getOrNull()
+    } else {
+      null
+    }
   }
 
   Box(
     modifier = Modifier
-      .defaultMinSize(minWidth = 58.dp, minHeight = 52.dp)
+      .width(62.dp)
+      .defaultMinSize(minHeight = 56.dp)
       .neumorphicInset(
         shape = IosSharpButtonShape,
         depth = 2.5.dp,
         blurRadius = 5.dp,
         accentTint = accent,
-        accentTintAlpha = 0.14f,
-        borderColor = accent.copy(alpha = 0.24f),
+        accentTintAlpha = 0.10f,
+        borderColor = accent.copy(alpha = 0.30f),
         neu = neu
-      )
-      .padding(horizontal = 7.dp, vertical = 5.dp),
-    contentAlignment = Alignment.Center
+      ),
+    contentAlignment = Alignment.TopCenter
   ) {
-    if (stackedLines != null) {
-      val (topLine, bottomLine) = stackedLines
-      Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
+    Column(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+      // Top Tier: Solid Jewel Category Header Strip
+      Box(
+        modifier = Modifier
+          .fillMaxWidth()
+          .background(accent)
+          .padding(horizontal = 4.dp, vertical = 3.dp),
+        contentAlignment = Alignment.Center
       ) {
         Text(
-          text = topLine,
-          style = MaterialTheme.typography.labelLarge,
+          text = badgeCode,
+          fontFamily = JetBrainsMonoFontFamily,
           fontWeight = FontWeight.ExtraBold,
-          color = accent,
-          fontSize = if (topLine.length <= 2) 12.sp else 9.5.sp,
-          lineHeight = 13.sp,
+          color = Color.White,
+          fontSize = if (badgeCode.length >= 6) 8.sp else 9.5.sp,
+          lineHeight = 10.sp,
           letterSpacing = 0.2.sp,
           textAlign = TextAlign.Center,
           maxLines = 1,
           softWrap = false
         )
-        Text(
-          text = bottomLine,
-          style = MaterialTheme.typography.labelSmall,
-          fontWeight = FontWeight.Bold,
-          color = accent.copy(alpha = 0.90f),
-          fontSize = if (bottomLine.length >= 6) 8.5.sp else 10.sp,
-          lineHeight = 11.sp,
-          letterSpacing = 0.15.sp,
-          textAlign = TextAlign.Center,
-          maxLines = 1,
-          softWrap = false
-        )
       }
-    } else {
-      Text(
-        text = cat.shortLabel,
-        style = MaterialTheme.typography.labelLarge,
-        fontWeight = FontWeight.ExtraBold,
-        color = accent,
-        fontSize = 13.sp,
-        lineHeight = 15.sp,
-        textAlign = TextAlign.Center,
-        maxLines = 1,
-        softWrap = false
-      )
+
+      // Bottom Tier: Calendar Day & Short Month Readout
+      if (dayAndMonth != null) {
+        val (dayNum, monthShort) = dayAndMonth
+        Column(
+          modifier = Modifier.padding(vertical = 4.dp),
+          horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+          Text(
+            text = dayNum,
+            fontFamily = JetBrainsMonoFontFamily,
+            fontWeight = FontWeight.ExtraBold,
+            color = neu.textPrimary,
+            fontSize = 15.sp,
+            lineHeight = 17.sp,
+            maxLines = 1,
+            softWrap = false
+          )
+          Text(
+            text = monthShort,
+            fontFamily = JetBrainsMonoFontFamily,
+            fontWeight = FontWeight.Bold,
+            color = accent,
+            fontSize = 8.5.sp,
+            lineHeight = 10.sp,
+            letterSpacing = 0.4.sp,
+            maxLines = 1,
+            softWrap = false
+          )
+        }
+      } else {
+        Box(
+          modifier = Modifier.padding(vertical = 10.dp),
+          contentAlignment = Alignment.Center
+        ) {
+          Text(
+            text = cat.shortLabel,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.ExtraBold,
+            color = accent,
+            fontSize = 12.sp,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            softWrap = false
+          )
+        }
+      }
     }
   }
 }

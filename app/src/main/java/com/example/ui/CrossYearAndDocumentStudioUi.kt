@@ -275,14 +275,43 @@ fun SmartTodayCommandDeckCard(
         }
       }
 
-      // 2. Concise Briefing Subtext
-      Text(
-        text = deck.statusSubtext,
-        style = MaterialTheme.typography.bodySmall,
-        color = neu.textSecondary,
-        maxLines = 2,
-        overflow = TextOverflow.Ellipsis
-      )
+      // 2. Sculpted Inset Executive Briefing Well
+      Box(
+        modifier = Modifier
+          .fillMaxWidth()
+          .neumorphicInset(
+            shape = IosSharpWellShape,
+            depth = 2.dp,
+            blurRadius = 4.dp,
+            accentTint = statusAccent,
+            accentTintAlpha = 0.04f,
+            borderColor = statusAccent.copy(alpha = 0.22f),
+            neu = neu
+          )
+          .padding(horizontal = 11.dp, vertical = 9.dp)
+      ) {
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(9.dp)
+        ) {
+          Box(
+            modifier = Modifier
+              .width(3.dp)
+              .height(26.dp)
+              .clip(IosSharpMicroShape)
+              .background(statusAccent)
+          )
+          Text(
+            text = deck.statusSubtext,
+            style = MaterialTheme.typography.bodySmall,
+            color = neu.textPrimary.copy(alpha = 0.90f),
+            fontWeight = FontWeight.Medium,
+            lineHeight = 16.sp,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+          )
+        }
+      }
 
       // 3. Auto-Hiding Smart Alert Wells (Only rendered when actionable alerts exist!)
       if (activeAlertCount > 0) {
@@ -348,26 +377,34 @@ fun SmartTodayCommandDeckCard(
             .fillMaxHeight()
             .neumorphicExtruded(
               shape = IosSharpButtonShape,
-              elevation = 3.dp,
-              blurRadius = 6.dp,
+              elevation = 3.5.dp,
+              blurRadius = 7.dp,
               surfaceColor = actions.aiOptimize,
               neu = neu
             )
             .clickable { onOpenCrossYearPlanner() }
-            .padding(horizontal = 10.dp, vertical = 11.dp)
+            .padding(horizontal = 10.dp, vertical = 10.dp)
             .testTag("open_cross_year_pongal_planner_btn"),
           contentAlignment = Alignment.Center
         ) {
           Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
           ) {
-            Icon(
-              imageVector = Icons.Default.AutoAwesome,
-              contentDescription = null,
-              tint = Color.White,
-              modifier = Modifier.size(16.dp)
-            )
+            Box(
+              modifier = Modifier
+                .size(22.dp)
+                .clip(IosSharpMicroShape)
+                .background(Color.White.copy(alpha = 0.20f)),
+              contentAlignment = Alignment.Center
+            ) {
+              Icon(
+                imageVector = Icons.Default.AutoAwesome,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(13.dp)
+              )
+            }
             Text(
               text = "Dec→Jan Pongal Planner",
               fontSize = 11.5.sp,
@@ -387,8 +424,8 @@ fun SmartTodayCommandDeckCard(
             .fillMaxHeight()
             .neumorphicExtruded(
               shape = IosSharpButtonShape,
-              elevation = 3.dp,
-              blurRadius = 6.dp,
+              elevation = 3.5.dp,
+              blurRadius = 7.dp,
               surfaceColor = actions.exportDocs,
               neu = neu
             )
@@ -401,20 +438,28 @@ fun SmartTodayCommandDeckCard(
               )
               onOpenOfficialDocStudio(req)
             }
-            .padding(horizontal = 10.dp, vertical = 11.dp)
+            .padding(horizontal = 10.dp, vertical = 10.dp)
             .testTag("open_one_tap_doc_studio_btn"),
           contentAlignment = Alignment.Center
         ) {
           Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
           ) {
-            Icon(
-              imageVector = Icons.Default.Description,
-              contentDescription = null,
-              tint = Color.White,
-              modifier = Modifier.size(16.dp)
-            )
+            Box(
+              modifier = Modifier
+                .size(22.dp)
+                .clip(IosSharpMicroShape)
+                .background(Color.White.copy(alpha = 0.20f)),
+              contentAlignment = Alignment.Center
+            ) {
+              Icon(
+                imageVector = Icons.Default.Description,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(13.dp)
+              )
+            }
             Text(
               text = "1-Tap Letter & PDF",
               fontSize = 11.5.sp,

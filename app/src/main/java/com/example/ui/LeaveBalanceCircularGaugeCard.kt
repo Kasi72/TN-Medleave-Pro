@@ -145,7 +145,7 @@ fun MiniCircularQuotaRing(
         depth = 2.dp,
         blurRadius = 4.dp,
         accentTint = accentColor,
-        accentTintAlpha = 0.05f,
+        accentTintAlpha = 0.06f,
         neu = neu
       )
       .padding(2.dp),
@@ -154,6 +154,8 @@ fun MiniCircularQuotaRing(
     Canvas(modifier = Modifier.fillMaxSize()) {
       val strokePx = strokeWidth.toPx()
       val diameter = this.size.minDimension - strokePx
+      val radius = diameter / 2f
+      val centerPt = Offset(this.size.width / 2f, this.size.height / 2f)
       val topLeft = Offset(strokePx / 2f, strokePx / 2f)
       val arcSize = Size(diameter, diameter)
 
@@ -179,27 +181,49 @@ fun MiniCircularQuotaRing(
           useCenter = false,
           topLeft = topLeft,
           size = arcSize,
-          style = Stroke(width = strokePx * 0.82f, cap = StrokeCap.Butt)
+          style = Stroke(width = strokePx * 0.80f, cap = StrokeCap.Butt)
         )
       }
 
-      // 3. Remaining Balance Arc
+      // 3. Remaining Balance Arc + Ambient Halo + Specular Tip Dot
       if (animatedRemaining > 0.01f) {
+        val sweep = animatedRemaining * 360f
+        drawArc(
+          color = accentColor.copy(alpha = 0.22f),
+          startAngle = -90f,
+          sweepAngle = sweep,
+          useCenter = false,
+          topLeft = topLeft,
+          size = arcSize,
+          style = Stroke(width = strokePx * 1.45f, cap = StrokeCap.Round)
+        )
         drawArc(
           brush = Brush.sweepGradient(
             colors = listOf(
-              accentColor.copy(alpha = 0.85f),
+              accentColor.copy(alpha = 0.88f),
               accentColor,
-              accentColor.copy(alpha = 0.95f)
+              accentColor.copy(alpha = 0.96f)
             )
           ),
           startAngle = -90f,
-          sweepAngle = animatedRemaining * 360f,
+          sweepAngle = sweep,
           useCenter = false,
           topLeft = topLeft,
           size = arcSize,
           style = Stroke(width = strokePx, cap = StrokeCap.Round)
         )
+        if (size >= 24.dp && animatedRemaining > 0.06f) {
+          val tipRad = Math.toRadians((-90f + sweep).toDouble())
+          val tipPt = Offset(
+            x = centerPt.x + (radius * cos(tipRad)).toFloat(),
+            y = centerPt.y + (radius * sin(tipRad)).toFloat()
+          )
+          drawCircle(
+            color = Color.White,
+            radius = (strokePx * 0.34f).coerceAtLeast(1.2f),
+            center = tipPt
+          )
+        }
       }
     }
 
@@ -504,71 +528,78 @@ fun EnterpriseLeaveBalanceCircularCard(
         }
       }
 
-      // 2. Category Lens Filter Pills (ALL | CL | RH | COL) - Inset when active, Extruded when unselected
-      Row(
+      // 2. Category Lens Filter Bar (ALL | CL | RH | COL) inside a Unified Carved Trough
+      Box(
         modifier = Modifier
           .fillMaxWidth()
-          .horizontalScroll(rememberScrollState())
-          .padding(vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(9.dp)
+          .neumorphicInset(
+            shape = com.example.ui.theme.IosSharpWellShape,
+            depth = 2.8.dp,
+            blurRadius = 5.5.dp,
+            neu = neu
+          )
       ) {
-        LeaveGaugeFocusMode.entries.forEach { mode ->
-          val isSelected = selectedFocus == mode
-          val modeAccent = when (mode) {
-            LeaveGaugeFocusMode.TOTAL_POOL -> com.example.ui.theme.SkyPrimary
-            LeaveGaugeFocusMode.CASUAL_CL -> BadgeClGreen
-            LeaveGaugeFocusMode.RESTRICTED_RH -> Color(0xFF0D9488)
-            LeaveGaugeFocusMode.COMP_OFF_COL -> BadgeColCyan
-          }
-          Box(
-            modifier = Modifier
-              .then(
-                if (isSelected) {
-                  Modifier.neumorphicInset(
-                    shape = IosSharpButtonShape,
-                    depth = 2.5.dp,
-                    blurRadius = 5.dp,
-                    accentTint = modeAccent,
-                    accentTintAlpha = 0.10f,
-                    borderColor = modeAccent.copy(alpha = 0.38f),
-                    neu = neu
-                  )
-                } else {
-                  Modifier.neumorphicExtruded(
-                    shape = IosSharpButtonShape,
-                    elevation = 2.5.dp,
-                    blurRadius = 5.dp,
-                    borderAlpha = 0.22f,
-                    neu = neu
-                  )
-                }
-              )
-              .clickable { selectedFocus = mode }
-              .testTag("gauge_focus_${mode.code}")
-          ) {
-            Row(
-              modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(6.dp)
+        Row(
+          modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 5.dp, vertical = 5.dp),
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          LeaveGaugeFocusMode.entries.forEach { mode ->
+            val isSelected = selectedFocus == mode
+            val modeAccent = when (mode) {
+              LeaveGaugeFocusMode.TOTAL_POOL -> com.example.ui.theme.SkyPrimary
+              LeaveGaugeFocusMode.CASUAL_CL -> BadgeClGreen
+              LeaveGaugeFocusMode.RESTRICTED_RH -> Color(0xFF0D9488)
+              LeaveGaugeFocusMode.COMP_OFF_COL -> BadgeColCyan
+            }
+            Box(
+              modifier = Modifier
+                .weight(1f)
+                .height(34.dp)
+                .then(
+                  if (isSelected) {
+                    Modifier.neumorphicExtruded(
+                      shape = IosSharpButtonShape,
+                      elevation = 2.8.dp,
+                      blurRadius = 5.5.dp,
+                      surfaceColor = modeAccent,
+                      borderAlpha = 0.48f,
+                      neu = neu
+                    )
+                  } else {
+                    Modifier.clip(IosSharpButtonShape)
+                  }
+                )
+                .clickable { selectedFocus = mode }
+                .testTag("gauge_focus_${mode.code}"),
+              contentAlignment = Alignment.Center
             ) {
-              Box(
-                modifier = Modifier
-                  .size(7.dp)
-                  .clip(CircleShape)
-                  .background(
-                    if (isSelected) modeAccent else neu.textSecondary.copy(alpha = 0.45f)
-                  )
-              )
-              Text(
-                text = mode.label,
-                fontFamily = JetBrainsMonoFontFamily,
-                fontSize = 11.sp,
-                lineHeight = 14.sp,
-                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                color = if (isSelected) modeAccent else neu.textSecondary,
-                maxLines = 1,
-                softWrap = false
-              )
+              Row(
+                modifier = Modifier.padding(horizontal = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+              ) {
+                Box(
+                  modifier = Modifier
+                    .size(6.dp)
+                    .clip(CircleShape)
+                    .background(
+                      if (isSelected) Color.White else modeAccent.copy(alpha = 0.70f)
+                    )
+                )
+                Text(
+                  text = mode.code,
+                  fontFamily = JetBrainsMonoFontFamily,
+                  fontSize = 11.sp,
+                  lineHeight = 13.sp,
+                  fontWeight = FontWeight.ExtraBold,
+                  color = if (isSelected) Color.White else neu.textSecondary,
+                  maxLines = 1,
+                  softWrap = false
+                )
+              }
             }
           }
         }

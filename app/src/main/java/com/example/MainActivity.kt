@@ -891,29 +891,29 @@ private fun IosExecutiveTopBar(
             shape = IosSharpBadgeShape,
             depth = 2.dp,
             blurRadius = 4.dp,
-            accentTint = neu.primaryAccent,
-            accentTintAlpha = 0.06f,
+            accentTint = EmeraldOptimal,
+            accentTintAlpha = 0.08f,
+            borderColor = EmeraldOptimal.copy(alpha = 0.28f),
             neu = neu
           )
           .clickable { onOpenNotifications() }
       ) {
         Row(
           modifier = Modifier
-            .fillMaxWidth(0.54f)
-            .padding(horizontal = 9.dp)
+            .padding(horizontal = 10.dp)
             .align(Alignment.CenterStart),
           verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(5.dp)
+          horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
           Box(
             modifier = Modifier
               .size(6.dp)
               .clip(IosSharpMicroShape)
-              .background(neu.primaryAccent)
+              .background(EmeraldOptimal)
           )
           Text(
-            text = "NEU SOFT-UI • IFHRMS LIVE",
-            color = neu.textSecondary,
+            text = "IFHRMS LIVE • TN FR VERIFIED",
+            color = neu.textPrimary,
             fontSize = 8.5.sp,
             lineHeight = 10.sp,
             fontWeight = FontWeight.ExtraBold,
@@ -934,7 +934,7 @@ private fun IosExecutiveTopBar(
             blurRadius = 5.dp,
             accentTint = neu.primaryAccent,
             accentTintAlpha = 0.08f,
-            borderAlpha = 0.32f,
+            borderAlpha = 0.36f,
             neu = neu
           )
           .clickable {
@@ -949,7 +949,7 @@ private fun IosExecutiveTopBar(
       ) {
         Row(
           modifier = Modifier
-            .padding(horizontal = 9.dp)
+            .padding(horizontal = 10.dp)
             .align(Alignment.Center),
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(5.dp)
@@ -1000,6 +1000,7 @@ private fun IosExecutiveTopBar(
             fontSize = 9.sp,
             lineHeight = 11.sp,
             letterSpacing = 0.25.sp,
+            fontWeight = FontWeight.Bold,
             maxLines = 1,
             softWrap = false,
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
@@ -1009,9 +1010,9 @@ private fun IosExecutiveTopBar(
         Text(
           text = title,
           style = MaterialTheme.typography.headlineMedium,
-          fontSize = 17.sp,
+          fontSize = 17.5.sp,
           lineHeight = 21.sp,
-          letterSpacing = (-0.4).sp,
+          letterSpacing = (-0.45).sp,
           fontWeight = FontWeight.ExtraBold,
           color = neu.textPrimary,
           maxLines = 1,
@@ -1033,7 +1034,7 @@ private fun IosExecutiveTopBar(
           )
       ) {
         Row(
-          modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+          modifier = Modifier.padding(horizontal = 5.dp, vertical = 4.dp),
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
@@ -1138,13 +1139,13 @@ private fun IosExecutiveTopBar(
       modifier = Modifier
         .fillMaxWidth()
         .height(1.dp)
-        .background(neu.darkShadow.copy(alpha = 0.45f))
+        .background(neu.darkShadow.copy(alpha = 0.38f))
     )
     Box(
       modifier = Modifier
         .fillMaxWidth()
         .height(0.75.dp)
-        .background(neu.lightShadow.copy(alpha = 0.65f))
+        .background(neu.lightShadow.copy(alpha = 0.72f))
     )
   }
 }
@@ -1156,8 +1157,8 @@ private fun IosSquircleBottomTabBar(
 ) {
   val neu = LocalNeumorphicColors.current
   val dockTopShape = IosSharpSquircleShape(
-    topStart = 20.dp,
-    topEnd = 20.dp,
+    topStart = 22.dp,
+    topEnd = 22.dp,
     bottomEnd = 0.dp,
     bottomStart = 0.dp,
     sharpnessBias = 0.74f
@@ -1180,7 +1181,7 @@ private fun IosSquircleBottomTabBar(
         elevation = 6.dp,
         blurRadius = 12.dp,
         showBorder = true,
-        borderAlpha = 0.30f,
+        borderAlpha = 0.34f,
         neu = neu
       )
   ) {
@@ -1190,99 +1191,106 @@ private fun IosSquircleBottomTabBar(
         .navigationBarsPadding(),
       horizontalAlignment = Alignment.CenterHorizontally
     ) {
-      // Top Soft Highlight Edge
+      // Top Specular Crystal Edge
       Box(
         modifier = Modifier
           .fillMaxWidth()
           .height(1.dp)
-          .background(neu.lightShadow.copy(alpha = if (neu.isDark) 0.45f else 0.90f))
+          .background(neu.lightShadow.copy(alpha = if (neu.isDark) 0.50f else 0.92f))
       )
 
-      Row(
+      // Unified Recessed Dock Well: Inactive tabs sit cleanly flush; only the Active tab rises in 3D relief
+      Box(
         modifier = Modifier
           .fillMaxWidth()
-          .padding(horizontal = 8.dp, vertical = 7.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalAlignment = Alignment.CenterVertically
+          .padding(horizontal = 10.dp, vertical = 6.dp)
+          .neumorphicInset(
+            shape = IosSharpWellShape,
+            depth = 2.5.dp,
+            blurRadius = 5.dp,
+            neu = neu
+          )
       ) {
-        tabs.forEach { (index, label, icon) ->
-          val isSelected = selectedTab == index
-          val iconColor = if (isSelected) Color.White else neu.textSecondary
-          val labelColor = if (isSelected) neu.primaryAccent else neu.textSecondary
+        Row(
+          modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp, vertical = 4.dp),
+          horizontalArrangement = Arrangement.spacedBy(4.dp),
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          tabs.forEach { (index, label, icon) ->
+            val isSelected = selectedTab == index
+            val iconColor = if (isSelected) Color.White else neu.textSecondary
+            val labelColor = if (isSelected) neu.primaryAccent else neu.textSecondary
 
-          Column(
-            modifier = Modifier
-              .weight(1f)
-              .then(
-                if (isSelected) {
-                  Modifier.neumorphicInset(
-                    shape = IosSharpTabShape,
-                    depth = 3.dp,
-                    blurRadius = 6.dp,
-                    accentTint = neu.primaryAccent,
-                    accentTintAlpha = 0.08f,
-                    borderColor = neu.primaryAccent.copy(alpha = 0.35f),
-                    neu = neu
-                  )
-                } else {
-                  Modifier.neumorphicExtruded(
-                    shape = IosSharpTabShape,
-                    elevation = 2.5.dp,
-                    blurRadius = 5.dp,
-                    showBorder = true,
-                    borderAlpha = 0.28f,
-                    neu = neu
-                  )
-                }
-              )
-              .clickable { onSelectTab(index) }
-              .padding(vertical = 5.dp, horizontal = 3.dp)
-              .testTag("bottom_tab_$index"),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(3.dp)
-          ) {
-            Box(
+            Column(
               modifier = Modifier
-                .height(27.dp)
-                .padding(horizontal = 4.dp)
-                .fillMaxWidth()
+                .weight(1f)
                 .then(
                   if (isSelected) {
                     Modifier.neumorphicExtruded(
-                      shape = IosSharpButtonShape,
+                      shape = IosSharpTabShape,
                       elevation = 3.dp,
                       blurRadius = 6.dp,
-                      surfaceColor = neu.primaryAccent,
+                      accentTint = neu.primaryAccent,
+                      accentTintAlpha = 0.08f,
                       showBorder = true,
-                      borderAlpha = 0.55f,
+                      borderAlpha = 0.42f,
                       neu = neu
                     )
                   } else {
-                    Modifier
+                    Modifier.clip(IosSharpTabShape)
                   }
-                ),
-              contentAlignment = Alignment.Center
+                )
+                .clickable { onSelectTab(index) }
+                .padding(vertical = 5.dp, horizontal = 2.dp)
+                .testTag("bottom_tab_$index"),
+              horizontalAlignment = Alignment.CenterHorizontally,
+              verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
-              Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = iconColor,
-                modifier = Modifier.size(16.dp)
+              Box(
+                modifier = Modifier
+                  .height(26.dp)
+                  .padding(horizontal = 5.dp)
+                  .fillMaxWidth()
+                  .then(
+                    if (isSelected) {
+                      Modifier.neumorphicExtruded(
+                        shape = IosSharpButtonShape,
+                        elevation = 2.5.dp,
+                        blurRadius = 5.dp,
+                        surfaceColor = neu.primaryAccent,
+                        showBorder = true,
+                        borderAlpha = 0.55f,
+                        neu = neu
+                      )
+                    } else {
+                      Modifier
+                    }
+                  ),
+                contentAlignment = Alignment.Center
+              ) {
+                Icon(
+                  imageVector = icon,
+                  contentDescription = label,
+                  tint = iconColor,
+                  modifier = Modifier.size(16.dp)
+                )
+              }
+
+              Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                color = labelColor,
+                fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                fontSize = 10.sp,
+                lineHeight = 11.5.sp,
+                letterSpacing = (-0.15).sp,
+                maxLines = 1,
+                softWrap = false,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
               )
             }
-
-            Text(
-              text = label,
-              style = MaterialTheme.typography.labelLarge,
-              color = labelColor,
-              fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
-              fontSize = 10.sp,
-              lineHeight = 11.5.sp,
-              letterSpacing = (-0.15).sp,
-              maxLines = 1,
-              softWrap = false,
-              overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-            )
           }
         }
       }
@@ -1291,8 +1299,8 @@ private fun IosSquircleBottomTabBar(
       Box(
         modifier = Modifier
           .padding(bottom = 4.dp)
-          .width(108.dp)
-          .height(4.dp)
+          .width(104.dp)
+          .height(3.5.dp)
           .neumorphicInset(
             shape = IosSharpMicroShape,
             depth = 1.5.dp,

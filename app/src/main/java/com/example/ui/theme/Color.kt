@@ -9,20 +9,20 @@ import androidx.compose.ui.graphics.Color
 // bottom-right ambient shadows create unmistakable 3D physical depth.
 // ============================================================================
 
-// 1. Sky-Azure 3D Neumorphism (Signature 3D Clinical Sky Soft-UI)
-val NeuSkyBase = Color(0xFFDCEBFA)          // Sculpted Sky-Porcelain 3D canvas (#FFFFFF highlight pops vividly)
-val NeuSkyRaised = Color(0xFFE3F0FC)        // Surface-matched 3D extruded dome (145deg convex highlight -> shadow)
-val NeuSkyInset = Color(0xFFD0E3F6)         // Carved 3D inset wells, gauge channels & recessed input troughs
+// 1. Sky-Azure 3D Neumorphism (Signature 3D Clinical Sky Soft-UI — Luminous Porcelain-Azure)
+val NeuSkyBase = Color(0xFFE6F0FA)          // Sculpted Sky-Porcelain 3D canvas (#FFFFFF highlight pops vividly)
+val NeuSkyRaised = Color(0xFFF3F8FF)        // Crisp ceramic-glass 3D extruded dome (145deg convex highlight -> shadow)
+val NeuSkyInset = Color(0xFFD6E6F7)         // Carved 3D inset wells, gauge channels & recessed input troughs
 val NeuSkyShadowLight = Color(0xFFFFFFFF)   // Pure specular white top-left 3D light source (-offset, -offset)
-val NeuSkyShadowDark = Color(0xFFA3C0DF)    // Rich cool-cerulean bottom-right 3D depth shadow (+offset, +offset)
+val NeuSkyShadowDark = Color(0xFFA9C3E0)    // Refined cool-cerulean bottom-right 3D depth shadow (+offset, +offset)
 val NeuSkyBevel = Color(0xFFFFFFFF)         // Specular top-left 3D edge bevel highlight
 
-// 2. Classic ui-neumorphism Pearl Ice (Authentic akaspanion/ui-neumorphism #E4EBF5 Soft-UI)
-val NeuLightBase = Color(0xFFE4EBF5)        // Canonical ui-neumorphism cool pearl-alabaster base
-val NeuLightRaised = Color(0xFFE8EFF8)      // Sculpted 3D raised surface for dual-shadow relief
-val NeuLightInset = Color(0xFFD8E2F0)       // Deep carved inset well & progress channel surface
+// 2. Classic ui-neumorphism Pearl Ice (Luxury Pearl-Alabaster Soft-UI)
+val NeuLightBase = Color(0xFFECF1F7)        // Canonical cool pearl-alabaster base
+val NeuLightRaised = Color(0xFFF7FAFE)      // High-luminance 3D raised surface for dual-shadow relief
+val NeuLightInset = Color(0xFFDEE7F2)       // Deep carved inset well & progress channel surface
 val NeuLightShadowLight = Color(0xFFFFFFFF) // Pure #FFFFFF top-left specular highlight
-val NeuLightShadowDark = Color(0xFFB8C4D8)  // Canonical ui-neumorphism cool slate-blue bottom-right shadow
+val NeuLightShadowDark = Color(0xFFBCC8DB)  // Cool slate-blue bottom-right shadow
 val NeuLightBevel = Color(0xFFFFFFFF)       // Crisp 3D edge bevel
 
 // Legacy aliases routed to Sky Blue 3D so any indirect reference stays harmonized
@@ -33,13 +33,13 @@ val NeuMintShadowLight = NeuSkyShadowLight
 val NeuMintShadowDark = NeuSkyShadowDark
 val NeuMintBevel = NeuSkyBevel
 
-// 3. Dark Obsidian 3D Velvet Neumorphism (Canonical ui-neumorphism Dark Mode)
-val NeuDarkBase = Color(0xFF252A34)         // Sculpted charcoal-obsidian 3D canvas
-val NeuDarkRaised = Color(0xFF2A303C)       // 3D raised obsidian card surface
-val NeuDarkInset = Color(0xFF1C2029)        // Deep carved obsidian inset trough
-val NeuDarkShadowLight = Color(0xFF3B4454)  // Luminous steel-blue top-left 3D highlight
-val NeuDarkShadowDark = Color(0xFF12151C)   // Deep abyssal bottom-right 3D drop shadow
-val NeuDarkBevel = Color(0xFF434E61)        // Crisp top-left dark-mode specular rim
+// 3. Dark Obsidian 3D Velvet Neumorphism (Pro Titanium-Obsidian Dark Mode)
+val NeuDarkBase = Color(0xFF151A24)         // Sculpted titanium-obsidian 3D canvas
+val NeuDarkRaised = Color(0xFF1E2533)       // 3D raised obsidian card surface with rich separation
+val NeuDarkInset = Color(0xFF0E121A)        // Deep carved obsidian inset trough
+val NeuDarkShadowLight = Color(0xFF2F3A4E)  // Luminous steel-blue top-left 3D highlight
+val NeuDarkShadowDark = Color(0xFF07090E)   // Deep abyssal bottom-right 3D drop shadow
+val NeuDarkBevel = Color(0xFF3E4B63)        // Crisp top-left dark-mode specular rim
 
 // Backward-compatible semantic aliases
 val IosGroupedBgLight = NeuSkyBase

@@ -131,6 +131,7 @@ fun EnterpriseSubTabSwitcher(
   modifier: Modifier = Modifier
 ) {
   val neu = com.example.ui.theme.LocalNeumorphicColors.current
+  val useEqualWeightDistribution = tabs.size in 1..4
 
   Box(
     modifier = modifier
@@ -145,9 +146,15 @@ fun EnterpriseSubTabSwitcher(
     Row(
       modifier = Modifier
         .fillMaxWidth()
-        .horizontalScroll(rememberScrollState())
-        .padding(horizontal = 6.dp, vertical = 6.dp),
-      horizontalArrangement = Arrangement.spacedBy(8.dp),
+        .then(
+          if (useEqualWeightDistribution) {
+            Modifier
+          } else {
+            Modifier.horizontalScroll(rememberScrollState())
+          }
+        )
+        .padding(horizontal = 5.dp, vertical = 5.dp),
+      horizontalArrangement = Arrangement.spacedBy(6.dp),
       verticalAlignment = Alignment.CenterVertically
     ) {
       tabs.forEach { tab ->
@@ -156,16 +163,17 @@ fun EnterpriseSubTabSwitcher(
 
         Box(
           modifier = Modifier
+            .then(if (useEqualWeightDistribution) Modifier.weight(1f) else Modifier)
             .defaultMinSize(minHeight = 38.dp)
             .then(
               if (isSelected) {
                 Modifier.neumorphicExtruded(
                   shape = IosSharpButtonShape,
-                  elevation = 3.dp,
-                  blurRadius = 6.dp,
+                  elevation = 3.2.dp,
+                  blurRadius = 6.5.dp,
                   accentTint = activeAccent,
-                  accentTintAlpha = 0.10f,
-                  borderAlpha = 0.42f,
+                  accentTintAlpha = 0.12f,
+                  borderAlpha = 0.48f,
                   neu = neu
                 )
               } else {
@@ -177,36 +185,37 @@ fun EnterpriseSubTabSwitcher(
           contentAlignment = Alignment.Center
         ) {
           Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
           ) {
             Box(
               modifier = Modifier
                 .size(width = 6.dp, height = 6.dp)
                 .clip(IosSharpMicroShape)
                 .background(
-                  if (isSelected) activeAccent else neu.textSecondary.copy(alpha = 0.45f)
+                  if (isSelected) activeAccent else neu.textSecondary.copy(alpha = 0.42f)
                 )
             )
             Text(
               text = tab.title,
               style = MaterialTheme.typography.labelLarge,
-              fontSize = 11.5.sp,
-              lineHeight = 14.sp,
+              fontSize = 11.sp,
+              lineHeight = 13.5.sp,
               letterSpacing = (-0.15).sp,
               fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
-              color = if (isSelected) activeAccent else neu.textSecondary,
+              color = if (isSelected) neu.textPrimary else neu.textSecondary,
               maxLines = 1,
-              softWrap = false
+              softWrap = false,
+              overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
             )
             if (!tab.badge.isNullOrBlank()) {
               Box(
                 modifier = Modifier
                   .clip(IosSharpMicroShape)
                   .background(
-                    if (isSelected) activeAccent.copy(alpha = 0.16f)
-                    else neu.darkShadow.copy(alpha = 0.18f)
+                    if (isSelected) activeAccent
+                    else neu.darkShadow.copy(alpha = 0.20f)
                   )
               ) {
                 Text(
@@ -216,7 +225,7 @@ fun EnterpriseSubTabSwitcher(
                   lineHeight = 10.sp,
                   letterSpacing = 0.2.sp,
                   fontWeight = FontWeight.ExtraBold,
-                  color = if (isSelected) activeAccent else neu.textSecondary,
+                  color = if (isSelected) Color.White else neu.textSecondary,
                   maxLines = 1,
                   softWrap = false,
                   modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)

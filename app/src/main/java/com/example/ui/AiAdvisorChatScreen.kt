@@ -320,11 +320,59 @@ fun AiAdvisorChatTabScreen(
           }
         }
 
+        // Inline 1-Tap Quick-Prompt Chip Rail (Zero-friction executive queries right above the composer)
+        val inlineQuickPrompts = listOf(
+          "Best 2026 Bridges" to "Best 2026 bridges for my ${formatDoubleDays(remCl2026)} CL & $remRh2026 RH",
+          "Audit COL ↔ GH" to "Audit my COL & ${auditYear.availableUnusedGhCount} unused GH Worked credits",
+          "Dec→Jan Pongal" to "Analyze Jan 2027 Pongal 6-day megabridge using 2027 GH & RL calendars",
+          "Draft Dean Note" to "Draft an official Dean note for availing COL against Sunday/GH Hospital Duty"
+        )
+        Row(
+          modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 4.dp, bottom = 4.dp),
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          inlineQuickPrompts.forEachIndexed { idx, (shortChip, fullPrompt) ->
+            Box(
+              modifier = Modifier
+                .weight(1f)
+                .neumorphicExtruded(
+                  shape = IosSharpBadgeShape,
+                  elevation = 2.dp,
+                  blurRadius = 4.dp,
+                  accentTint = neu.primaryAccent,
+                  accentTintAlpha = 0.06f,
+                  borderAlpha = 0.30f,
+                  neu = neu
+                )
+                .clickable(enabled = !chatState.isGenerating) {
+                  chatViewModel.sendMessage(fullPrompt)
+                }
+                .padding(horizontal = 6.dp, vertical = 6.dp)
+                .testTag("inline_chat_prompt_$idx"),
+              contentAlignment = Alignment.Center
+            ) {
+              Text(
+                text = shortChip,
+                fontFamily = JetBrainsMonoFontFamily,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = neu.primaryAccent,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+              )
+            }
+          }
+        }
+
         // Neumorphic Message Composer Input Bar
         Box(
           modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 6.dp, bottom = 96.dp)
+            .padding(top = 4.dp, bottom = 96.dp)
             .neumorphicExtruded(
               shape = IosSharpCardShape,
               elevation = 4.5.dp,

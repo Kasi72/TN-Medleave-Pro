@@ -148,46 +148,53 @@ fun Modifier.neumorphicExtruded(
     surfaceColor != neu.baseBg &&
     surfaceColor != neu.surfaceInset
   val baseFill = surfaceColor ?: if (accentTint != null) {
-    lerp(neu.surfaceRaised, accentTint, accentTintAlpha.coerceIn(0f, 0.25f))
+    lerp(neu.surfaceRaised, accentTint, accentTintAlpha.coerceIn(0f, 0.22f))
   } else {
     neu.surfaceRaised
   }
   val topLeftConvex = if (isVividFill) {
-    lerp(baseFill, Color.White, 0.26f)
+    lerp(baseFill, Color.White, 0.28f)
   } else {
-    lerp(baseFill, neu.bevelHighlight, if (neu.isDark) 0.36f else 0.80f)
+    lerp(baseFill, neu.bevelHighlight, if (neu.isDark) 0.34f else 0.86f)
   }
   val bottomRightConvex = if (isVividFill) {
-    lerp(baseFill, Color.Black, 0.22f)
+    lerp(baseFill, Color.Black, 0.20f)
   } else {
-    lerp(baseFill, neu.darkShadow, if (neu.isDark) 0.28f else 0.20f)
+    lerp(baseFill, neu.darkShadow, if (neu.isDark) 0.24f else 0.14f)
   }
   val rimStart = if (isVividFill) {
-    Color.White.copy(alpha = 0.72f)
+    Color.White.copy(alpha = 0.78f)
   } else {
-    neu.lightShadow.copy(alpha = if (neu.isDark) 0.62f else 0.98f)
+    neu.lightShadow.copy(alpha = if (neu.isDark) 0.68f else 1.0f)
   }
   val rimMid = if (isVividFill) {
-    baseFill.copy(alpha = 0.35f)
+    baseFill.copy(alpha = 0.38f)
   } else {
-    baseFill.copy(alpha = 0.55f)
+    (accentTint ?: baseFill).copy(alpha = if (accentTint != null) 0.24f else 0.52f)
   }
   val rimEnd = if (isVividFill) {
-    Color.Black.copy(alpha = 0.34f)
+    Color.Black.copy(alpha = 0.32f)
   } else {
-    (accentTint ?: neu.darkShadow).copy(alpha = (borderAlpha + 0.14f).coerceIn(0.22f, 0.78f))
+    (accentTint ?: neu.darkShadow).copy(alpha = (borderAlpha + 0.10f).coerceIn(0.20f, 0.68f))
   }
   val castDarkShadow = if (isVividFill) {
-    lerp(neu.darkShadow, baseFill, 0.38f).copy(alpha = if (neu.isDark) 0.84f else 0.72f)
+    lerp(neu.darkShadow, baseFill, 0.40f).copy(alpha = if (neu.isDark) 0.80f else 0.66f)
   } else {
-    neu.darkShadow.copy(alpha = if (neu.isDark) 0.95f else 0.88f)
+    neu.darkShadow.copy(alpha = if (neu.isDark) 0.90f else 0.76f)
   }
-  val castLightShadow = neu.lightShadow.copy(alpha = if (neu.isDark) 0.88f else 1.0f)
+  val castLightShadow = neu.lightShadow.copy(alpha = if (neu.isDark) 0.82f else 1.0f)
+  val radialAuraColor = if (!isVividFill && accentTint != null) {
+    accentTint.copy(alpha = if (neu.isDark) 0.14f else 0.085f)
+  } else if (isVividFill) {
+    Color.White.copy(alpha = 0.18f)
+  } else {
+    Color.Transparent
+  }
 
   return this
     .drawWithCache {
-      val offsetPx = (elevation.toPx() * 1.12f)
-      val blurPx = (blurRadius.toPx() * 1.15f)
+      val offsetPx = (elevation.toPx() * 0.94f)
+      val blurPx = (blurRadius.toPx() * 1.28f)
       val outline = shape.createOutline(size, layoutDirection, this)
       val composePath = outlineToComposePath(outline)
       val androidPath = composePath.asAndroidPath()
@@ -202,12 +209,21 @@ fun Modifier.neumorphicExtruded(
         start = Offset.Zero,
         end = endOffset
       )
+      val auraBrush = if (radialAuraColor != Color.Transparent) {
+        Brush.radialGradient(
+          colors = listOf(radialAuraColor, Color.Transparent),
+          center = Offset(size.width * 0.15f, size.height * 0.12f),
+          radius = (size.width.coerceAtLeast(size.height) * 0.72f).coerceAtLeast(48f)
+        )
+      } else {
+        null
+      }
       val bevelRimBrush = Brush.linearGradient(
         colors = listOf(rimStart, rimMid, rimEnd),
         start = Offset.Zero,
         end = endOffset
       )
-      val rimStrokeWidth = (if (isVividFill) 1.25.dp else 1.1.dp).toPx()
+      val rimStrokeWidth = (if (isVividFill) 1.25.dp else 1.05.dp).toPx()
 
       onDrawBehind {
         // 1. Dual 3D Outer Shadows (Top-Left Specular Lift + Bottom-Right Deep Cast)
@@ -224,11 +240,19 @@ fun Modifier.neumorphicExtruded(
           nc.restore()
         }
 
-        // 2. 145-Degree Convex 3D Dome Surface Fill
+        // 2. 145-Degree Convex 3D Ceramic-Glass Dome Surface Fill
         drawPath(
           path = composePath,
           brush = convexSurfaceBrush
         )
+
+        // 2b. Subtle Top-Left Specular / Accent Aura Sheen
+        if (auraBrush != null) {
+          drawPath(
+            path = composePath,
+            brush = auraBrush
+          )
+        }
 
         // 3. Directional 3D Bevel Rim (Top-Left Specular White -> Bottom-Right Shadow Edge)
         if (showBorder) {
@@ -264,16 +288,16 @@ fun Modifier.neumorphicInset(
   } else {
     neu.surfaceInset
   }
-  val concaveTopLeft = lerp(baseFill, neu.darkShadow, if (neu.isDark) 0.28f else 0.22f)
-  val concaveBottomRight = lerp(baseFill, neu.lightShadow, if (neu.isDark) 0.16f else 0.34f)
-  val innerRimTopLeft = neu.darkShadow.copy(alpha = if (neu.isDark) 0.65f else 0.48f)
-  val innerRimBottomRight = neu.lightShadow.copy(alpha = if (neu.isDark) 0.50f else 0.88f)
+  val concaveTopLeft = lerp(baseFill, neu.darkShadow, if (neu.isDark) 0.26f else 0.18f)
+  val concaveBottomRight = lerp(baseFill, neu.lightShadow, if (neu.isDark) 0.16f else 0.36f)
+  val innerRimTopLeft = neu.darkShadow.copy(alpha = if (neu.isDark) 0.62f else 0.44f)
+  val innerRimBottomRight = neu.lightShadow.copy(alpha = if (neu.isDark) 0.50f else 0.90f)
 
   return this
     .clip(shape)
     .drawWithCache {
-      val offsetPx = (depth.toPx() * 1.15f)
-      val blurPx = (blurRadius.toPx() * 1.15f)
+      val offsetPx = (depth.toPx() * 1.05f)
+      val blurPx = (blurRadius.toPx() * 1.18f)
       val outline = shape.createOutline(size, layoutDirection, this)
       val holePath = outlineToComposePath(outline)
       val pad = (blurPx * 2f) + offsetPx + 28f
@@ -282,8 +306,8 @@ fun Modifier.neumorphicInset(
       }
       val ringPath = Path.combine(PathOperation.Difference, outerRect, holePath)
       val androidRing = ringPath.asAndroidPath()
-      val darkPaint = makeBlurPaint(neu.darkShadow.copy(alpha = if (neu.isDark) 0.96f else 0.86f), blurPx)
-      val lightPaint = makeBlurPaint(neu.lightShadow.copy(alpha = if (neu.isDark) 0.84f else 0.98f), blurPx)
+      val darkPaint = makeBlurPaint(neu.darkShadow.copy(alpha = if (neu.isDark) 0.92f else 0.80f), blurPx)
+      val lightPaint = makeBlurPaint(neu.lightShadow.copy(alpha = if (neu.isDark) 0.82f else 0.98f), blurPx)
       val endOffset = Offset(
         x = size.width.coerceAtLeast(48f),
         y = size.height.coerceAtLeast(48f)
@@ -578,9 +602,9 @@ fun NeumorphicSwitch(
 }
 
 /**
- * Full-bleed Sculpted 3D Neumorphic Soft-UI Backdrop.
- * Uses a cohesive matte surface tone so both #FFFFFF top-left specular highlights
- * and cool bottom-right shadows pop with true 3D physical extrusion.
+ * Full-bleed Sculpted 3D Neumorphic Soft-UI Backdrop with dual top radial ambient light blooms.
+ * Uses a cohesive matte surface tone with subtle architectural light diffusion so both
+ * #FFFFFF top-left specular highlights and cool bottom-right shadows pop with true 3D physical extrusion.
  */
 @Composable
 fun IosAmbientGlassBackdrop(
@@ -588,18 +612,35 @@ fun IosAmbientGlassBackdrop(
   content: @Composable BoxScope.() -> Unit
 ) {
   val neu = LocalNeumorphicColors.current
+  val topVertical = lerp(neu.baseBg, neu.bevelHighlight, if (neu.isDark) 0.08f else 0.14f)
+  val midVertical = neu.baseBg
+  val bottomVertical = lerp(neu.baseBg, neu.darkShadow, if (neu.isDark) 0.12f else 0.07f)
+  val topLeftBloom = neu.primaryAccent.copy(alpha = if (neu.isDark) 0.11f else 0.065f)
+  val topRightBloom = neu.secondaryAccent.copy(alpha = if (neu.isDark) 0.09f else 0.05f)
+
   Box(
     modifier = modifier
       .fillMaxSize()
-      .background(
-        Brush.verticalGradient(
-          colors = listOf(
-            lerp(neu.baseBg, neu.bevelHighlight, 0.06f),
-            neu.baseBg,
-            lerp(neu.baseBg, neu.darkShadow, 0.08f)
-          )
+      .drawWithCache {
+        val vBrush = Brush.verticalGradient(
+          colors = listOf(topVertical, midVertical, bottomVertical)
         )
-      ),
+        val leftRadial = Brush.radialGradient(
+          colors = listOf(topLeftBloom, Color.Transparent),
+          center = Offset(size.width * 0.12f, size.height * 0.06f),
+          radius = (size.width * 0.85f).coerceAtLeast(120f)
+        )
+        val rightRadial = Brush.radialGradient(
+          colors = listOf(topRightBloom, Color.Transparent),
+          center = Offset(size.width * 0.92f, size.height * 0.18f),
+          radius = (size.width * 0.75f).coerceAtLeast(120f)
+        )
+        onDrawBehind {
+          drawRect(brush = vBrush)
+          drawRect(brush = leftRadial)
+          drawRect(brush = rightRadial)
+        }
+      },
     content = content
   )
 }
@@ -627,7 +668,7 @@ fun Modifier.iosFrostedGlassCard(
 
 /**
  * Neumorphic Executive Hero Container — adapts seamlessly to Sky Blue & White, Cloud White, and Dark Sky Obsidian.
- * Uses raised extruded outer relief with subtle directional bevel highlight & soft accent glow.
+ * Uses raised extruded outer relief with subtle directional bevel highlight, top accent light bar & soft aura glow.
  */
 @Composable
 fun EnterpriseMeshHeroContainer(
@@ -635,7 +676,7 @@ fun EnterpriseMeshHeroContainer(
   cornerRadius: Dp = 18.dp,
   primaryGlowColor: Color = LocalNeumorphicColors.current.primaryAccent,
   secondaryGlowColor: Color = LocalNeumorphicColors.current.secondaryAccent,
-  contentPadding: PaddingValues = PaddingValues(18.dp),
+  contentPadding: PaddingValues = PaddingValues(16.dp),
   content: @Composable BoxScope.() -> Unit
 ) {
   val neu = LocalNeumorphicColors.current
@@ -650,11 +691,27 @@ fun EnterpriseMeshHeroContainer(
         elevation = 6.dp,
         blurRadius = 12.dp,
         accentTint = primaryGlowColor,
-        accentTintAlpha = 0.045f,
+        accentTintAlpha = 0.05f,
         showBorder = true,
-        borderAlpha = 0.34f,
+        borderAlpha = 0.38f,
         neu = neu
       )
+      .drawWithCache {
+        val topAccentRibbon = Brush.horizontalGradient(
+          colors = listOf(
+            primaryGlowColor.copy(alpha = 0.75f),
+            secondaryGlowColor.copy(alpha = 0.55f),
+            Color.Transparent
+          )
+        )
+        onDrawBehind {
+          drawRect(
+            brush = topAccentRibbon,
+            topLeft = Offset(size.width * 0.06f, 0f),
+            size = androidx.compose.ui.geometry.Size(size.width * 0.88f, 2.2.dp.toPx())
+          )
+        }
+      }
       .padding(contentPadding),
     content = content
   )

@@ -184,13 +184,13 @@ fun OverviewTabScreen(
             ) {
               Box(
                 modifier = Modifier
-                  .size(40.dp)
-                  .neumorphicInset(
+                  .size(42.dp)
+                  .neumorphicExtruded(
                     shape = IosSharpButtonShape,
-                    depth = 2.5.dp,
-                    blurRadius = 5.dp,
-                    accentTint = neu.primaryAccent,
-                    accentTintAlpha = 0.14f,
+                    elevation = 3.dp,
+                    blurRadius = 6.dp,
+                    surfaceColor = neu.primaryAccent,
+                    borderAlpha = 0.50f,
                     neu = neu
                   ),
                 contentAlignment = Alignment.Center
@@ -198,17 +198,18 @@ fun OverviewTabScreen(
                 Icon(
                   imageVector = Icons.Default.LocalHospital,
                   contentDescription = null,
-                  tint = neu.primaryAccent,
-                  modifier = Modifier.size(20.dp)
+                  tint = Color.White,
+                  modifier = Modifier.size(21.dp)
                 )
               }
-              Spacer(modifier = Modifier.width(10.dp))
+              Spacer(modifier = Modifier.width(11.dp))
               Column(modifier = Modifier.weight(1f)) {
                 Text(
                   text = officerName,
                   style = MaterialTheme.typography.titleMedium,
                   color = neu.textPrimary,
-                  letterSpacing = (-0.25).sp,
+                  fontSize = 15.5.sp,
+                  letterSpacing = (-0.3).sp,
                   fontWeight = FontWeight.ExtraBold,
                   maxLines = 1,
                   softWrap = false,
@@ -220,6 +221,7 @@ fun OverviewTabScreen(
                   color = neu.textSecondary,
                   fontSize = 10.5.sp,
                   lineHeight = 13.sp,
+                  fontWeight = FontWeight.Medium,
                   maxLines = 1,
                   softWrap = false,
                   overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
@@ -582,10 +584,21 @@ private fun HeroStatPill(
         blurRadius = 5.dp,
         accentTint = accent,
         accentTintAlpha = 0.06f,
-        borderColor = accent.copy(alpha = 0.25f),
+        borderColor = accent.copy(alpha = 0.28f),
         neu = neu
       )
   ) {
+    // Top-edge glowing category accent bar
+    Box(
+      modifier = Modifier
+        .align(Alignment.TopCenter)
+        .padding(horizontal = 10.dp)
+        .fillMaxWidth()
+        .height(2.dp)
+        .clip(IosSharpMicroShape)
+        .background(accent.copy(alpha = 0.80f))
+    )
+
     Column(
       modifier = Modifier
         .fillMaxSize()
@@ -601,10 +614,10 @@ private fun HeroStatPill(
         ) {
           Text(
             text = label,
-            color = neu.textSecondary,
+            color = neu.textPrimary.copy(alpha = 0.82f),
             fontSize = 9.5.sp,
             lineHeight = 11.5.sp,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Bold,
             maxLines = 1,
             softWrap = false,
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
@@ -615,16 +628,17 @@ private fun HeroStatPill(
             remainingFraction = progressFraction,
             accentColor = accent,
             trackColor = neu.darkShadow.copy(alpha = 0.35f),
-            size = 19.dp,
-            strokeWidth = 2.4.dp
+            size = 21.dp,
+            strokeWidth = 2.6.dp
           )
         }
         Text(
           text = value,
           color = accent,
           fontWeight = FontWeight.ExtraBold,
-          fontSize = 15.5.sp,
-          lineHeight = 19.sp,
+          fontSize = 16.5.sp,
+          lineHeight = 20.sp,
+          letterSpacing = (-0.35).sp,
           fontFamily = JetBrainsMonoFontFamily,
           maxLines = 1,
           softWrap = false
@@ -634,6 +648,7 @@ private fun HeroStatPill(
           color = neu.textSecondary,
           fontSize = 9.5.sp,
           lineHeight = 11.5.sp,
+          fontWeight = FontWeight.Medium,
           maxLines = 1,
           softWrap = false,
           overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
@@ -645,7 +660,7 @@ private fun HeroStatPill(
       NeumorphicLinearProgress(
         progress = progressFraction,
         accentColor = accent,
-        height = 5.dp
+        height = 5.5.dp
       )
     }
   }
