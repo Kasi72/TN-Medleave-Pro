@@ -123,8 +123,12 @@ data class EnrichedHolidayDashboardItem(
 
 object HolidayDashboardAnalyzer {
 
-  // Reference date aligned with workspace clock (2026-11-04) so Nov & Dec 2026 holidays highlight as upcoming
-  private val referenceToday: LocalDate = LocalDate.of(2026, 11, 4)
+  // Reference date uses live device clock (clamped >= 2026-11-04 for consistent testing)
+  private fun effectiveReferenceToday(): LocalDate {
+    val baseline = LocalDate.of(2026, 11, 4)
+    val now = LocalDate.now()
+    return if (now.isAfter(baseline)) now else baseline
+  }
 
   fun buildDashboardItems(
     ghList: List<TnHolidayItem>,
@@ -132,12 +136,15 @@ object HolidayDashboardAnalyzer {
     takenByDate: Map<String, String>,
     smartBridges: List<SmartLeaveBridge>
   ): List<EnrichedHolidayDashboardItem> {
-    val fullGh = ghList + com.example.domain.TnHolidays2027Catalog.tnGovtPublicHolidays2027
-    val fullRh = rhList + com.example.domain.TnHolidays2027Catalog.tnRestrictedHolidays2027
+    val referenceToday = effectiveReferenceToday()
+    val fullGh = (ghList + com.example.domain.TnHolidays2027Catalog.tnGovtPublicHolidays2027)
+      .distinctBy { it.dateIso }
+    val fullRh = (rhList + com.example.domain.TnHolidays2027Catalog.tnRestrictedHolidays2027)
+      .distinctBy { it.dateIso }
     val allDatesSet = (fullGh.map { it.dateIso } + fullRh.map { it.dateIso }).toSet()
     val combined = (fullGh + fullRh)
-      .distinctBy { "${it.dateIso}_${it.isRestrictedHoliday}_${it.nameEnglish}" }
-      .sortedBy { it.dateIso }
+      .distinctBy { "${it.dateIso}_${it.isRestrictedHoliday}" }
+      .sortedWith(compareBy<TnHolidayItem> { it.dateIso }.thenBy { it.isRestrictedHoliday })
 
     return combined.mapNotNull { item ->
       val date = runCatching {
@@ -434,8 +441,12 @@ fun EnterpriseHolidayDashboardScreen(
   val takenDates2026 = remember(state.allRecords) {
     state.allRecords.filter { it.year == 2026L }.associate { it.dateIso to it.leaveType }
   }
-  val liveRhList = remember(holidaySyncStatus) { InitialLeaveSeedData.tnRestrictedHolidays2026 }
-  val liveGhList = remember(holidaySyncStatus) { InitialLeaveSeedData.tnGovtPublicHolidays2026 }
+  val liveRhList = remember(holidaySyncStatus) {
+    InitialLeaveSeedData.tnRestrictedHolidays2026.distinctBy { it.dateIso }
+  }
+  val liveGhList = remember(holidaySyncStatus) {
+    InitialLeaveSeedData.tnGovtPublicHolidays2026.distinctBy { it.dateIso }
+  }
 
   val allItems = remember(liveGhList, liveRhList, takenDates2026, state.smartBridges) {
     HolidayDashboardAnalyzer.buildDashboardItems(
@@ -627,7 +638,7 @@ fun EnterpriseHolidayDashboardScreen(
     // 4. Premium Holiday & Leave Bridge Opportunity Cards
     items(
       items = filteredItems,
-      key = { "${it.item.isRestrictedHoliday}_${it.item.dateIso}_${it.item.nameEnglish}" }
+      key = { "${it.item.isRestrictedHoliday}_${it.item.dateIso}" }
     ) { enriched ->
       EnterpriseHolidayBridgeCard(
         enriched = enriched,

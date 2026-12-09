@@ -70,6 +70,7 @@ import com.example.ui.theme.EmeraldOptimal
 import com.example.ui.theme.IosSharpBadgeShape
 import com.example.ui.theme.IosSharpButtonShape
 import com.example.ui.theme.IosSharpCardShape
+import com.example.ui.theme.IosSharpMicroShape
 import com.example.ui.theme.IosSharpWellShape
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalFunctionalActionColors
@@ -1202,107 +1203,128 @@ private fun ColGhAuditSquircleCard(
               neu = neu
             )
         ) {
-          Row(
+          Column(
             modifier = Modifier
               .fillMaxWidth()
               .padding(14.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            verticalArrangement = Arrangement.spacedBy(10.dp)
           ) {
-            Column(
-              modifier = Modifier.weight(1f),
-              verticalArrangement = Arrangement.spacedBy(2.dp)
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically
             ) {
-              Text(
-                text = "COL AVAILED",
-                fontFamily = JetBrainsMonoFontFamily,
-                fontSize = 9.5.sp,
-                color = cyanContrast,
-                fontWeight = FontWeight.ExtraBold,
-                maxLines = 1,
-                softWrap = false
-              )
-              Text(
-                text = colFriendly,
-                fontFamily = JetBrainsMonoFontFamily,
-                fontWeight = FontWeight.ExtraBold,
-                fontSize = 14.sp,
-                color = neu.textPrimary,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis
-              )
-              Text(
-                text = "$colDow • Leave Taken",
-                fontSize = 11.sp,
-                color = neu.textSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-              )
+              Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+              ) {
+                Text(
+                  text = "COL AVAILED",
+                  fontFamily = JetBrainsMonoFontFamily,
+                  fontSize = 9.5.sp,
+                  color = cyanContrast,
+                  fontWeight = FontWeight.ExtraBold,
+                  maxLines = 1,
+                  softWrap = false
+                )
+                Text(
+                  text = colFriendly,
+                  fontFamily = JetBrainsMonoFontFamily,
+                  fontWeight = FontWeight.ExtraBold,
+                  fontSize = 14.5.sp,
+                  color = neu.textPrimary,
+                  maxLines = 1,
+                  softWrap = false,
+                  overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                  text = "$colDow • Leave Taken",
+                  fontSize = 11.sp,
+                  color = neu.textSecondary,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis
+                )
+              }
+
+              Box(
+                modifier = Modifier
+                  .padding(horizontal = 8.dp)
+                  .size(30.dp)
+                  .neumorphicExtruded(
+                    shape = IosSharpMicroShape,
+                    elevation = 2.dp,
+                    blurRadius = 4.dp,
+                    accentTint = statusAccent,
+                    accentTintAlpha = 0.08f,
+                    borderAlpha = 0.36f,
+                    neu = neu
+                  ),
+                contentAlignment = Alignment.Center
+              ) {
+                Icon(
+                  imageVector = Icons.Default.Link,
+                  contentDescription = null,
+                  tint = statusAccent,
+                  modifier = Modifier.size(14.dp)
+                )
+              }
+
+              Column(
+                modifier = Modifier.weight(1f),
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+              ) {
+                Text(
+                  text = "GH DUTY LINK",
+                  fontFamily = JetBrainsMonoFontFamily,
+                  fontSize = 9.5.sp,
+                  color = statusAccent,
+                  fontWeight = FontWeight.ExtraBold,
+                  maxLines = 1,
+                  softWrap = false
+                )
+                Text(
+                  text = ghHeadline,
+                  fontFamily = JetBrainsMonoFontFamily,
+                  fontWeight = FontWeight.ExtraBold,
+                  fontSize = 14.5.sp,
+                  color = if (item.status == ColAuditStatus.VERIFIED_MATCH) greenContrast else statusAccent,
+                  maxLines = 1,
+                  softWrap = false,
+                  overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                  text = ghSubline,
+                  fontSize = 11.sp,
+                  color = neu.textSecondary,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis
+                )
+              }
             }
 
-            Box(
-              modifier = Modifier
-                .padding(horizontal = 8.dp)
-                .size(28.dp)
-                .neumorphicExtruded(
-                  shape = CircleShape,
-                  elevation = 2.dp,
-                  blurRadius = 4.dp,
-                  neu = neu
-                ),
-              contentAlignment = Alignment.Center
-            ) {
-              Icon(
-                imageVector = Icons.Default.Link,
-                contentDescription = null,
-                tint = statusAccent,
-                modifier = Modifier.size(14.dp)
-              )
-            }
+            NeumorphicGroovedDivider(accentTint = statusAccent)
 
-            Column(
-              modifier = Modifier.weight(1f),
-              horizontalAlignment = Alignment.End,
-              verticalArrangement = Arrangement.spacedBy(2.dp)
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-              Text(
-                text = "GH DUTY LINK",
-                fontFamily = JetBrainsMonoFontFamily,
-                fontSize = 9.5.sp,
-                color = statusAccent,
-                fontWeight = FontWeight.ExtraBold,
-                maxLines = 1,
-                softWrap = false
+              Box(
+                modifier = Modifier
+                  .size(6.dp)
+                  .clip(CircleShape)
+                  .background(statusAccent)
               )
               Text(
-                text = ghHeadline,
-                fontFamily = JetBrainsMonoFontFamily,
-                fontWeight = FontWeight.ExtraBold,
-                fontSize = 14.sp,
-                color = if (item.status == ColAuditStatus.VERIFIED_MATCH) greenContrast else statusAccent,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis
-              )
-              Text(
-                text = ghSubline,
-                fontSize = 11.sp,
+                text = item.auditExplanation,
+                style = MaterialTheme.typography.bodySmall,
                 color = neu.textSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                fontSize = 11.5.sp,
+                lineHeight = 15.5.sp
               )
             }
           }
         }
-
-        Text(
-          text = item.auditExplanation,
-          style = MaterialTheme.typography.bodySmall,
-          color = neu.textSecondary,
-          fontSize = 12.sp,
-          lineHeight = 16.sp
-        )
 
         // Action Buttons for Unaccounted / Missing items
         when (item.status) {

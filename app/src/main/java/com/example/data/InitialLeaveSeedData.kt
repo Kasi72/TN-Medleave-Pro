@@ -87,10 +87,10 @@ object InitialLeaveSeedData {
     rhList: List<TnHolidayItem>
   ) {
     if (ghList.isNotEmpty()) {
-      tnGovtPublicHolidays2026 = ghList.sortedBy { it.dateIso }
+      tnGovtPublicHolidays2026 = ghList.distinctBy { it.dateIso }.sortedBy { it.dateIso }
     }
     if (rhList.isNotEmpty()) {
-      tnRestrictedHolidays2026 = rhList.sortedBy { it.dateIso }
+      tnRestrictedHolidays2026 = rhList.distinctBy { it.dateIso }.sortedBy { it.dateIso }
     }
   }
 

@@ -107,10 +107,10 @@ object TnHolidays2027Catalog {
     rhList2027Plus: List<TnHolidayItem>
   ) {
     if (ghList2027Plus.isNotEmpty()) {
-      tnGovtPublicHolidays2027 = ghList2027Plus.sortedBy { it.dateIso }
+      tnGovtPublicHolidays2027 = ghList2027Plus.distinctBy { it.dateIso }.sortedBy { it.dateIso }
     }
     if (rhList2027Plus.isNotEmpty()) {
-      tnRestrictedHolidays2027 = rhList2027Plus.sortedBy { it.dateIso }
+      tnRestrictedHolidays2027 = rhList2027Plus.distinctBy { it.dateIso }.sortedBy { it.dateIso }
     }
     knowledgeBaseRevision++
   }
@@ -129,7 +129,7 @@ object TnHolidays2027Catalog {
 
   fun allSyncedRestrictedHolidays(): List<TnHolidayItem> =
     (InitialLeaveSeedData.tnRestrictedHolidays2026 + tnRestrictedHolidays2027)
-      .distinctBy { "${it.dateIso}_${it.nameEnglish}" }
+      .distinctBy { it.dateIso }
       .sortedBy { it.dateIso }
 
   val smartBridges2027: List<SmartLeaveBridge> = listOf(

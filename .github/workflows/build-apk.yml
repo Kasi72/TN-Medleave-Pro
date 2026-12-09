@@ -1,4 +1,4 @@
-name: Publish Prebuilt Android APK to Releases
+name: Build & Publish Android APK to GitHub Releases
 
 on:
   push:
@@ -14,16 +14,50 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+          cache: 'gradle'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Prepare Keystore & Environment and Build Debug APK
+        run: |
+          if [ ! -f "app/build/outputs/apk/debug/app-debug.apk" ]; then
+            if [ -f "debug.keystore.base64" ] && [ ! -f "debug.keystore" ]; then
+              base64 -d debug.keystore.base64 > debug.keystore
+            fi
+            if [ ! -f ".env" ] && [ -f ".env.example" ]; then
+              cp .env.example .env
+            elif [ ! -f ".env" ]; then
+              echo "GEMINI_API_KEY=" > .env
+            fi
+            chmod +x gradlew
+            ./gradlew assembleDebug --no-daemon --stacktrace
+          fi
+          cp app/build/outputs/apk/debug/app-debug.apk TN-MedLeave-Pro.apk
+
       - name: Upload Direct APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: TN-MedLeave-Pro-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            TN-MedLeave-Pro.apk
 
       - name: Create GitHub Release with Direct APK Link
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ github.run_number }}
           name: "TN MedLeave Pro APK (Release #${{ github.run_number }})"
-          body: "Direct Download: Tap **app-debug.apk** under Assets below to download and install on your Android device."
-          files: app/build/outputs/apk/debug/app-debug.apk
+          body: |
+            ### TN MedLeave Pro — Automated Android APK Build
+            - **Direct APK Download**: Tap **TN-MedLeave-Pro.apk** or **app-debug.apk** under **Assets** below to download and install on your Android device.
+            - **Commit**: `${{ github.sha }}`
+          files: |
+            TN-MedLeave-Pro.apk
+            app/build/outputs/apk/debug/app-debug.apk
+          fail_on_unmatched_files: true

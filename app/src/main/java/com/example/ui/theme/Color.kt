@@ -9,20 +9,20 @@ import androidx.compose.ui.graphics.Color
 // bottom-right ambient shadows create unmistakable 3D physical depth.
 // ============================================================================
 
-// 1. Sky-Azure 3D Neumorphism (Signature 3D Clinical Sky Soft-UI — Luminous Porcelain-Azure)
-val NeuSkyBase = Color(0xFFE6F0FA)          // Sculpted Sky-Porcelain 3D canvas (#FFFFFF highlight pops vividly)
-val NeuSkyRaised = Color(0xFFF3F8FF)        // Crisp ceramic-glass 3D extruded dome (145deg convex highlight -> shadow)
-val NeuSkyInset = Color(0xFFD6E6F7)         // Carved 3D inset wells, gauge channels & recessed input troughs
-val NeuSkyShadowLight = Color(0xFFFFFFFF)   // Pure specular white top-left 3D light source (-offset, -offset)
-val NeuSkyShadowDark = Color(0xFFA9C3E0)    // Refined cool-cerulean bottom-right 3D depth shadow (+offset, +offset)
+// 1. Signature ui-neumorphism Ice-Slate Clay (Exact Match to Paper Critic Reference Screenshots)
+val NeuSkyBase = Color(0xFFDDE4EE)          // Cohesive cool ice-slate 3D neumorphic clay canvas
+val NeuSkyRaised = Color(0xFFE1E8F2)        // Monochromatic sculpted 3D extruded clay surface
+val NeuSkyInset = Color(0xFFD3DCE8)         // Deeply carved concave inset well & stadium trough surface
+val NeuSkyShadowLight = Color(0xFFFFFFFF)   // Pure #FFFFFF top-left 3D specular light source
+val NeuSkyShadowDark = Color(0xFF9BAAC2)    // Authentic ui-neumorphism cool slate bottom-right drop shadow
 val NeuSkyBevel = Color(0xFFFFFFFF)         // Specular top-left 3D edge bevel highlight
 
-// 2. Classic ui-neumorphism Pearl Ice (Luxury Pearl-Alabaster Soft-UI)
-val NeuLightBase = Color(0xFFECF1F7)        // Canonical cool pearl-alabaster base
-val NeuLightRaised = Color(0xFFF7FAFE)      // High-luminance 3D raised surface for dual-shadow relief
-val NeuLightInset = Color(0xFFDEE7F2)       // Deep carved inset well & progress channel surface
+// 2. Classic ui-neumorphism Pearl Alabaster (Authentic #E0E5EC Soft-UI Palette)
+val NeuLightBase = Color(0xFFE0E5EC)        // Authentic ui-neumorphism #E0E5EC 3D base canvas
+val NeuLightRaised = Color(0xFFE4E9F0)      // Sculpted pearl-alabaster raised surface
+val NeuLightInset = Color(0xFFD6DCE5)       // Deep carved platinum inset well & stadium channel
 val NeuLightShadowLight = Color(0xFFFFFFFF) // Pure #FFFFFF top-left specular highlight
-val NeuLightShadowDark = Color(0xFFBCC8DB)  // Cool slate-blue bottom-right shadow
+val NeuLightShadowDark = Color(0xFFA3B1C6)  // Classic ui-neumorphism #A3B1C6 ambient cast shadow
 val NeuLightBevel = Color(0xFFFFFFFF)       // Crisp 3D edge bevel
 
 // Legacy aliases routed to Sky Blue 3D so any indirect reference stays harmonized
@@ -33,13 +33,13 @@ val NeuMintShadowLight = NeuSkyShadowLight
 val NeuMintShadowDark = NeuSkyShadowDark
 val NeuMintBevel = NeuSkyBevel
 
-// 3. Dark Obsidian 3D Velvet Neumorphism (Pro Titanium-Obsidian Dark Mode)
-val NeuDarkBase = Color(0xFF151A24)         // Sculpted titanium-obsidian 3D canvas
-val NeuDarkRaised = Color(0xFF1E2533)       // 3D raised obsidian card surface with rich separation
-val NeuDarkInset = Color(0xFF0E121A)        // Deep carved obsidian inset trough
-val NeuDarkShadowLight = Color(0xFF2F3A4E)  // Luminous steel-blue top-left 3D highlight
-val NeuDarkShadowDark = Color(0xFF07090E)   // Deep abyssal bottom-right 3D drop shadow
-val NeuDarkBevel = Color(0xFF3E4B63)        // Crisp top-left dark-mode specular rim
+// 3. Dark Obsidian 3D Velvet Neumorphism (Pro Carbon-Obsidian Dark Mode)
+val NeuDarkBase = Color(0xFF151C26)         // Mid-dark obsidian-slate 3D canvas (allows deep #05070B shadow contrast)
+val NeuDarkRaised = Color(0xFF1A2330)       // Sculpted graphite-titanium raised card surface
+val NeuDarkInset = Color(0xFF0E141C)        // Deep carved obsidian inset trough
+val NeuDarkShadowLight = Color(0xFF2B394E)  // Luminous steel-blue top-left 3D highlight
+val NeuDarkShadowDark = Color(0xFF05070B)   // Abyssal bottom-right 3D drop shadow
+val NeuDarkBevel = Color(0xFF3D506E)        // Crisp top-left dark-mode specular rim
 
 // Backward-compatible semantic aliases
 val IosGroupedBgLight = NeuSkyBase
@@ -50,17 +50,17 @@ val IosGroupedBgDark = NeuDarkBase
 val IosSurfaceCardDark = NeuDarkRaised
 val IosElevatedGlassDark = NeuDarkInset
 
-// Core Brand & Clinical Sky Tokens
-val SapphirePrimary = Color(0xFF0D253F)
-val SapphireAccent = Color(0xFF0284C7)
-val SkyPrimary = Color(0xFF0284C7)
-val SkyPrimaryDeep = Color(0xFF0369A1)
-val SkyPrimaryBright = Color(0xFF38BDF8)
-val SkySoftBg = Color(0xFFD8ECFD)
+// Core Brand & Authoritative Slate-Navy Soft-UI Tokens (Matching Paper Critic Slate-Blue #335C87)
+val SapphirePrimary = Color(0xFF1E3A5F)
+val SapphireAccent = Color(0xFF335C87)
+val SkyPrimary = Color(0xFF335C87)
+val SkyPrimaryDeep = Color(0xFF24466B)
+val SkyPrimaryBright = Color(0xFF5B87B8)
+val SkySoftBg = Color(0xFFD6E0F2)
 
-// Semantic Verification / Healthy Status Emerald (reserved for Verify/Approve/Claim/+1 COL)
-val EmeraldOptimal = Color(0xFF059669)
-val EmeraldSoftBg = Color(0xFFD1FAE5)
+// Semantic Verification / Healthy Status Emerald (Matching Paper Critic Mint-Emerald #1F7A54)
+val EmeraldOptimal = Color(0xFF1E7E57)
+val EmeraldSoftBg = Color(0xFFD2EAD9)
 
 // ============================================================================
 // 7-ROLE FUNCTIONAL 3D KEYCAP BUTTON TOKENS (IDENTICAL FUNCTION = SAME COLOR)

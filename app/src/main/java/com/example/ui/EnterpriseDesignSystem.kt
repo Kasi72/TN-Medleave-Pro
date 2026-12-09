@@ -134,71 +134,68 @@ private fun makeBlurPaint(color: Color, blurPx: Float): android.graphics.Paint {
 @Composable
 fun Modifier.neumorphicExtruded(
   shape: Shape = IosSharpCardShape,
-  elevation: Dp = 5.5.dp,
-  blurRadius: Dp = 11.dp,
+  elevation: Dp = 6.dp,
+  blurRadius: Dp = 12.dp,
   accentTint: Color? = null,
-  accentTintAlpha: Float = 0.04f,
+  accentTintAlpha: Float = 0.045f,
   surfaceColor: Color? = null,
   showBorder: Boolean = true,
-  borderAlpha: Float = 0.42f,
+  borderAlpha: Float = 0.48f,
   neu: NeumorphicColors = LocalNeumorphicColors.current
 ): Modifier {
   val isVividFill = surfaceColor != null &&
     surfaceColor != neu.surfaceRaised &&
     surfaceColor != neu.baseBg &&
     surfaceColor != neu.surfaceInset
-  val baseFill = surfaceColor ?: if (accentTint != null) {
-    lerp(neu.surfaceRaised, accentTint, accentTintAlpha.coerceIn(0f, 0.22f))
+  // Authentic ui-neumorphism: standard cards & pills stay pure monochromatic clay (neu.surfaceRaised)
+  // so top-left #FFFFFF highlights and bottom-right cool-slate shadows create genuine physical relief.
+  val baseFill = if (isVividFill) {
+    surfaceColor!!
+  } else if (accentTint != null && accentTintAlpha > 0.10f) {
+    lerp(neu.surfaceRaised, accentTint, (accentTintAlpha * 0.35f).coerceIn(0f, 0.08f))
   } else {
-    neu.surfaceRaised
+    surfaceColor ?: neu.surfaceRaised
   }
   val topLeftConvex = if (isVividFill) {
-    lerp(baseFill, Color.White, 0.28f)
+    lerp(baseFill, Color.White, 0.24f)
   } else {
-    lerp(baseFill, neu.bevelHighlight, if (neu.isDark) 0.34f else 0.86f)
+    lerp(baseFill, neu.bevelHighlight, if (neu.isDark) 0.26f else 0.55f)
   }
   val bottomRightConvex = if (isVividFill) {
     lerp(baseFill, Color.Black, 0.20f)
   } else {
-    lerp(baseFill, neu.darkShadow, if (neu.isDark) 0.24f else 0.14f)
+    lerp(baseFill, neu.darkShadow, if (neu.isDark) 0.22f else 0.16f)
   }
   val rimStart = if (isVividFill) {
     Color.White.copy(alpha = 0.78f)
   } else {
-    neu.lightShadow.copy(alpha = if (neu.isDark) 0.68f else 1.0f)
+    neu.lightShadow.copy(alpha = if (neu.isDark) 0.72f else 0.96f)
   }
   val rimMid = if (isVividFill) {
-    baseFill.copy(alpha = 0.38f)
+    baseFill.copy(alpha = 0.35f)
   } else {
-    (accentTint ?: baseFill).copy(alpha = if (accentTint != null) 0.24f else 0.52f)
+    neu.lightShadow.copy(alpha = if (neu.isDark) 0.18f else 0.38f)
   }
   val rimEnd = if (isVividFill) {
     Color.Black.copy(alpha = 0.32f)
   } else {
-    (accentTint ?: neu.darkShadow).copy(alpha = (borderAlpha + 0.10f).coerceIn(0.20f, 0.68f))
+    neu.darkShadow.copy(alpha = if (neu.isDark) 0.48f else 0.26f)
   }
   val castDarkShadow = if (isVividFill) {
-    lerp(neu.darkShadow, baseFill, 0.40f).copy(alpha = if (neu.isDark) 0.80f else 0.66f)
+    lerp(neu.darkShadow, baseFill, 0.32f).copy(alpha = if (neu.isDark) 0.90f else 0.80f)
   } else {
-    neu.darkShadow.copy(alpha = if (neu.isDark) 0.90f else 0.76f)
+    neu.darkShadow.copy(alpha = if (neu.isDark) 0.94f else 0.86f)
   }
-  val castLightShadow = neu.lightShadow.copy(alpha = if (neu.isDark) 0.82f else 1.0f)
-  val radialAuraColor = if (!isVividFill && accentTint != null) {
-    accentTint.copy(alpha = if (neu.isDark) 0.14f else 0.085f)
-  } else if (isVividFill) {
-    Color.White.copy(alpha = 0.18f)
-  } else {
-    Color.Transparent
-  }
+  val castLightShadow = neu.lightShadow.copy(alpha = if (neu.isDark) 0.80f else 0.98f)
 
   return this
     .drawWithCache {
-      val offsetPx = (elevation.toPx() * 0.94f)
-      val blurPx = (blurRadius.toPx() * 1.28f)
+      val offsetPx = (elevation.toPx() * 1.05f)
+      val blurPx = (blurRadius.toPx() * 1.22f)
       val outline = shape.createOutline(size, layoutDirection, this)
       val composePath = outlineToComposePath(outline)
       val androidPath = composePath.asAndroidPath()
-      val lightPaint = makeBlurPaint(castLightShadow, blurPx)
+      val lightPaint = makeBlurPaint(castLightShadow, blurPx * 0.95f)
       val darkPaint = makeBlurPaint(castDarkShadow, blurPx)
       val endOffset = Offset(
         x = size.width.coerceAtLeast(64f),
@@ -209,24 +206,15 @@ fun Modifier.neumorphicExtruded(
         start = Offset.Zero,
         end = endOffset
       )
-      val auraBrush = if (radialAuraColor != Color.Transparent) {
-        Brush.radialGradient(
-          colors = listOf(radialAuraColor, Color.Transparent),
-          center = Offset(size.width * 0.15f, size.height * 0.12f),
-          radius = (size.width.coerceAtLeast(size.height) * 0.72f).coerceAtLeast(48f)
-        )
-      } else {
-        null
-      }
       val bevelRimBrush = Brush.linearGradient(
         colors = listOf(rimStart, rimMid, rimEnd),
         start = Offset.Zero,
         end = endOffset
       )
-      val rimStrokeWidth = (if (isVividFill) 1.25.dp else 1.05.dp).toPx()
+      val rimStrokeWidth = (if (isVividFill) 1.2.dp else 1.15.dp).toPx()
 
       onDrawBehind {
-        // 1. Dual 3D Outer Shadows (Top-Left Specular Lift + Bottom-Right Deep Cast)
+        // 1. Deep 135-Degree Dual Opposing Cast Shadows (Top-Left Specular Bloom + Bottom-Right Ambient Drop)
         drawIntoCanvas { canvas ->
           val nc = canvas.nativeCanvas
           nc.save()
@@ -240,21 +228,13 @@ fun Modifier.neumorphicExtruded(
           nc.restore()
         }
 
-        // 2. 145-Degree Convex 3D Ceramic-Glass Dome Surface Fill
+        // 2. 135-Degree 3D Convex Dome Surface Fill
         drawPath(
           path = composePath,
           brush = convexSurfaceBrush
         )
 
-        // 2b. Subtle Top-Left Specular / Accent Aura Sheen
-        if (auraBrush != null) {
-          drawPath(
-            path = composePath,
-            brush = auraBrush
-          )
-        }
-
-        // 3. Directional 3D Bevel Rim (Top-Left Specular White -> Bottom-Right Shadow Edge)
+        // 3. Monochromatic Sculpted 3D Bevel Rim (Top-Left Specular White -> Bottom-Right Soft Shadow)
         if (showBorder) {
           drawPath(
             path = composePath,
@@ -269,8 +249,8 @@ fun Modifier.neumorphicExtruded(
 
 /**
  * Core ui-neumorphism 3D Inset / Carved Soft-UI Modifier.
- * Uses inverted shape PathOperation.Difference clipped to the container bounds to render authentic
- * inner top-left dark shadow and inner bottom-right bright highlight (identical to CSS box-shadow: inset).
+ * Renders a deep, physically pressed concave cushion well with dual inner cast shadows
+ * (top-left inner dark shadow + bottom-right pure #FFFFFF specular catch-light) and a soft inner lip rim.
  */
 @Composable
 fun Modifier.neumorphicInset(
@@ -278,36 +258,47 @@ fun Modifier.neumorphicInset(
   depth: Dp = 4.dp,
   blurRadius: Dp = 8.dp,
   accentTint: Color? = null,
-  accentTintAlpha: Float = 0.05f,
+  accentTintAlpha: Float = 0.06f,
   surfaceColor: Color? = null,
   borderColor: Color? = null,
   neu: NeumorphicColors = LocalNeumorphicColors.current
 ): Modifier {
-  val baseFill = surfaceColor ?: if (accentTint != null) {
-    lerp(neu.surfaceInset, accentTint, accentTintAlpha.coerceIn(0f, 0.22f))
+  val baseFill = surfaceColor ?: if (accentTint != null && accentTintAlpha > 0.10f) {
+    lerp(neu.surfaceInset, accentTint, (accentTintAlpha * 0.45f).coerceIn(0f, 0.12f))
   } else {
     neu.surfaceInset
   }
-  val concaveTopLeft = lerp(baseFill, neu.darkShadow, if (neu.isDark) 0.26f else 0.18f)
-  val concaveBottomRight = lerp(baseFill, neu.lightShadow, if (neu.isDark) 0.16f else 0.36f)
-  val innerRimTopLeft = neu.darkShadow.copy(alpha = if (neu.isDark) 0.62f else 0.44f)
-  val innerRimBottomRight = neu.lightShadow.copy(alpha = if (neu.isDark) 0.50f else 0.90f)
+  val concaveTopLeft = lerp(baseFill, neu.darkShadow, if (neu.isDark) 0.28f else 0.18f)
+  val concaveBottomRight = lerp(baseFill, neu.lightShadow, if (neu.isDark) 0.22f else 0.72f)
+  val innerRimTopLeft = neu.darkShadow.copy(alpha = if (neu.isDark) 0.72f else 0.52f)
+  val innerRimBottomRight = neu.lightShadow.copy(alpha = if (neu.isDark) 0.68f else 0.98f)
 
   return this
     .clip(shape)
     .drawWithCache {
-      val offsetPx = (depth.toPx() * 1.05f)
-      val blurPx = (blurRadius.toPx() * 1.18f)
+      val isMicroWell = size.minDimension <= 36.dp.toPx()
+      val offsetPx = (depth.toPx() * if (isMicroWell) 0.85f else 1.08f)
+      val blurPx = (blurRadius.toPx() * if (isMicroWell) 0.92f else 1.20f)
       val outline = shape.createOutline(size, layoutDirection, this)
       val holePath = outlineToComposePath(outline)
-      val pad = (blurPx * 2f) + offsetPx + 28f
+      val pad = (blurPx * 2f) + offsetPx + 24f
       val outerRect = Path().apply {
         addRect(Rect(-pad, -pad, size.width + pad, size.height + pad))
       }
       val ringPath = Path.combine(PathOperation.Difference, outerRect, holePath)
       val androidRing = ringPath.asAndroidPath()
-      val darkPaint = makeBlurPaint(neu.darkShadow.copy(alpha = if (neu.isDark) 0.92f else 0.80f), blurPx)
-      val lightPaint = makeBlurPaint(neu.lightShadow.copy(alpha = if (neu.isDark) 0.82f else 0.98f), blurPx)
+      val darkAlpha = if (isMicroWell) {
+        if (neu.isDark) 0.76f else 0.66f
+      } else {
+        if (neu.isDark) 0.92f else 0.86f
+      }
+      val lightAlpha = if (isMicroWell) {
+        if (neu.isDark) 0.68f else 0.95f
+      } else {
+        if (neu.isDark) 0.85f else 1.0f
+      }
+      val darkPaint = makeBlurPaint(neu.darkShadow.copy(alpha = darkAlpha), blurPx)
+      val lightPaint = makeBlurPaint(neu.lightShadow.copy(alpha = lightAlpha), blurPx)
       val endOffset = Offset(
         x = size.width.coerceAtLeast(48f),
         y = size.height.coerceAtLeast(48f)
@@ -324,13 +315,13 @@ fun Modifier.neumorphicInset(
       )
 
       onDrawBehind {
-        // 1. Concave 145-Degree Recessed Trough Fill
+        // 1. Concave 135-Degree Recessed Cushion Fill
         drawPath(
           path = holePath,
           brush = concaveSurfaceBrush
         )
 
-        // 2. Authentic Dual Inset Shadows (Top-Left Inner Shadow + Bottom-Right Inner Highlight)
+        // 2. Deep Dual Inner Cast Shadows (Top-Left Dark Wall + Bottom-Right Pure White Specular Catch-Light)
         drawIntoCanvas { canvas ->
           canvas.save()
           canvas.clipPath(holePath)
@@ -347,27 +338,19 @@ fun Modifier.neumorphicInset(
           canvas.restore()
         }
 
-        // 3. Carved Inner Lip Rim
-        if (borderColor != null) {
-          drawPath(
-            path = holePath,
-            color = borderColor,
-            style = Stroke(width = 1.dp.toPx())
-          )
-        } else {
-          drawPath(
-            path = holePath,
-            brush = innerEtchRimBrush,
-            style = Stroke(width = 0.95.dp.toPx())
-          )
-        }
+        // 3. Carved Inner Lip Rim (Directional Etched Groove)
+        drawPath(
+          path = holePath,
+          brush = innerEtchRimBrush,
+          style = Stroke(width = 1.15.dp.toPx())
+        )
       }
     }
 }
 
 /**
  * Authentic ui-neumorphism 3D Carved Horizontal Grooved Divider.
- * Replaces flat 1-line dividers with a 2-layer etched groove (top 1.dp dark shadow + bottom 1.dp specular highlight).
+ * Replaces flat 1-line dividers with a 2-layer etched groove (top 1.25.dp dark shadow + bottom 1.25.dp specular highlight).
  */
 @Composable
 fun NeumorphicGroovedDivider(
@@ -376,25 +359,80 @@ fun NeumorphicGroovedDivider(
 ) {
   val neu = LocalNeumorphicColors.current
   val topGroove = if (accentTint != null) {
-    lerp(neu.darkShadow, accentTint, 0.25f).copy(alpha = if (neu.isDark) 0.78f else 0.56f)
+    lerp(neu.darkShadow, accentTint, 0.25f).copy(alpha = if (neu.isDark) 0.85f else 0.72f)
   } else {
-    neu.darkShadow.copy(alpha = if (neu.isDark) 0.78f else 0.56f)
+    neu.darkShadow.copy(alpha = if (neu.isDark) 0.85f else 0.72f)
   }
-  val bottomHighlight = neu.lightShadow.copy(alpha = if (neu.isDark) 0.45f else 0.92f)
+  val bottomHighlight = neu.lightShadow.copy(alpha = if (neu.isDark) 0.58f else 0.96f)
 
   Column(modifier = modifier.fillMaxWidth()) {
     Box(
       modifier = Modifier
         .fillMaxWidth()
-        .height(1.dp)
+        .height(1.25.dp)
         .background(topGroove)
     )
     Box(
       modifier = Modifier
         .fillMaxWidth()
-        .height(1.dp)
+        .height(1.25.dp)
         .background(bottomHighlight)
     )
+  }
+}
+
+/**
+ * Tactile 3D Neumorphic Checkbox (Carved Inset Square Well when unchecked -> Extruded 3D Jewel Keycap when checked).
+ */
+@Composable
+fun NeumorphicCheckbox(
+  checked: Boolean,
+  onCheckedChange: (Boolean) -> Unit,
+  modifier: Modifier = Modifier,
+  accentColor: Color = LocalNeumorphicColors.current.primaryAccent
+) {
+  val neu = LocalNeumorphicColors.current
+  Box(
+    modifier = modifier
+      .size(26.dp)
+      .then(
+        if (checked) {
+          Modifier.neumorphicExtruded(
+            shape = IosSharpMicroShape,
+            elevation = 3.dp,
+            blurRadius = 6.dp,
+            surfaceColor = accentColor,
+            showBorder = true,
+            borderAlpha = 0.55f,
+            neu = neu
+          )
+        } else {
+          Modifier.neumorphicInset(
+            shape = IosSharpMicroShape,
+            depth = 3.dp,
+            blurRadius = 6.dp,
+            neu = neu
+          )
+        }
+      )
+      .clickable { onCheckedChange(!checked) },
+    contentAlignment = Alignment.Center
+  ) {
+    if (checked) {
+      Icon(
+        imageVector = Icons.Default.CheckCircle,
+        contentDescription = "Checked",
+        tint = Color.White,
+        modifier = Modifier.size(16.dp)
+      )
+    } else {
+      Box(
+        modifier = Modifier
+          .size(8.dp)
+          .clip(IosSharpMicroShape)
+          .background(neu.darkShadow.copy(alpha = 0.35f))
+      )
+    }
   }
 }
 
@@ -612,11 +650,11 @@ fun IosAmbientGlassBackdrop(
   content: @Composable BoxScope.() -> Unit
 ) {
   val neu = LocalNeumorphicColors.current
-  val topVertical = lerp(neu.baseBg, neu.bevelHighlight, if (neu.isDark) 0.08f else 0.14f)
+  val topVertical = lerp(neu.baseBg, neu.bevelHighlight, if (neu.isDark) 0.08f else 0.18f)
   val midVertical = neu.baseBg
-  val bottomVertical = lerp(neu.baseBg, neu.darkShadow, if (neu.isDark) 0.12f else 0.07f)
-  val topLeftBloom = neu.primaryAccent.copy(alpha = if (neu.isDark) 0.11f else 0.065f)
-  val topRightBloom = neu.secondaryAccent.copy(alpha = if (neu.isDark) 0.09f else 0.05f)
+  val bottomVertical = lerp(neu.baseBg, neu.darkShadow, if (neu.isDark) 0.12f else 0.06f)
+  val topLeftBloom = neu.primaryAccent.copy(alpha = if (neu.isDark) 0.11f else 0.055f)
+  val topRightBloom = neu.secondaryAccent.copy(alpha = if (neu.isDark) 0.09f else 0.045f)
 
   Box(
     modifier = modifier
@@ -667,20 +705,19 @@ fun Modifier.iosFrostedGlassCard(
 }
 
 /**
- * Neumorphic Executive Hero Container — adapts seamlessly to Sky Blue & White, Cloud White, and Dark Sky Obsidian.
- * Uses raised extruded outer relief with subtle directional bevel highlight, top accent light bar & soft aura glow.
+ * Neumorphic Executive Hero Container — pure monochromatic ui-neumorphism 3D clay extrusion.
  */
 @Composable
 fun EnterpriseMeshHeroContainer(
   modifier: Modifier = Modifier,
-  cornerRadius: Dp = 18.dp,
+  cornerRadius: Dp = 22.dp,
   primaryGlowColor: Color = LocalNeumorphicColors.current.primaryAccent,
   secondaryGlowColor: Color = LocalNeumorphicColors.current.secondaryAccent,
   contentPadding: PaddingValues = PaddingValues(16.dp),
   content: @Composable BoxScope.() -> Unit
 ) {
   val neu = LocalNeumorphicColors.current
-  val clampedRadius = min(cornerRadius.value, 22f).coerceAtLeast(14f).dp
+  val clampedRadius = min(cornerRadius.value, 24f).coerceAtLeast(16f).dp
   val shape = IosSharpSquircleShape(clampedRadius, sharpnessBias = 0.74f)
 
   Box(
@@ -688,37 +725,20 @@ fun EnterpriseMeshHeroContainer(
       .fillMaxWidth()
       .neumorphicExtruded(
         shape = shape,
-        elevation = 6.dp,
-        blurRadius = 12.dp,
-        accentTint = primaryGlowColor,
-        accentTintAlpha = 0.05f,
+        elevation = 6.5.dp,
+        blurRadius = 13.dp,
         showBorder = true,
-        borderAlpha = 0.38f,
+        borderAlpha = 0.42f,
         neu = neu
       )
-      .drawWithCache {
-        val topAccentRibbon = Brush.horizontalGradient(
-          colors = listOf(
-            primaryGlowColor.copy(alpha = 0.75f),
-            secondaryGlowColor.copy(alpha = 0.55f),
-            Color.Transparent
-          )
-        )
-        onDrawBehind {
-          drawRect(
-            brush = topAccentRibbon,
-            topLeft = Offset(size.width * 0.06f, 0f),
-            size = androidx.compose.ui.geometry.Size(size.width * 0.88f, 2.2.dp.toPx())
-          )
-        }
-      }
       .padding(contentPadding),
     content = content
   )
 }
 
 /**
- * Tactile Neumorphic Control Center Quick-Action Tile Strip.
+ * Precision 2x2 Executive Control Center Quick-Action Bento Grid.
+ * Replaces cramped 4-in-a-row micro-tiles with spacious, balanced 2x2 executive action cards.
  */
 @Composable
 fun IosControlCenterBentoStrip(
@@ -729,52 +749,64 @@ fun IosControlCenterBentoStrip(
   modifier: Modifier = Modifier
 ) {
   val actions = LocalFunctionalActionColors.current
-  Row(
-    modifier = modifier
-      .fillMaxWidth()
-      .height(IntrinsicSize.Min),
-    horizontalArrangement = Arrangement.spacedBy(9.dp)
+  Column(
+    modifier = modifier.fillMaxWidth(),
+    verticalArrangement = Arrangement.spacedBy(9.dp)
   ) {
-    IosControlCenterTile(
-      icon = Icons.Default.Add,
-      title = "Log Leave",
-      subtitle = "CL • RH • EL",
-      accent = actions.createPrimary,
-      onClick = onLogLeave,
+    Row(
       modifier = Modifier
-        .weight(1f)
-        .fillMaxHeight()
-    )
-    IosControlCenterTile(
-      icon = Icons.Default.FactCheck,
-      title = "COL ↔ GH",
-      subtitle = "Pair Duty",
-      accent = actions.verifyApprove,
-      onClick = onOpenColAudit,
+        .fillMaxWidth()
+        .height(IntrinsicSize.Min),
+      horizontalArrangement = Arrangement.spacedBy(9.dp)
+    ) {
+      IosControlCenterTile(
+        icon = Icons.Default.Add,
+        title = "Log Leave Entry",
+        subtitle = "CL • RH • EL • COL",
+        accent = actions.createPrimary,
+        onClick = onLogLeave,
+        modifier = Modifier
+          .weight(1f)
+          .fillMaxHeight()
+      )
+      IosControlCenterTile(
+        icon = Icons.Default.FactCheck,
+        title = "COL ↔ GH Audit",
+        subtitle = "180d FIFO Pairing",
+        accent = actions.verifyApprove,
+        onClick = onOpenColAudit,
+        modifier = Modifier
+          .weight(1f)
+          .fillMaxHeight()
+      )
+    }
+    Row(
       modifier = Modifier
-        .weight(1f)
-        .fillMaxHeight()
-    )
-    IosControlCenterTile(
-      icon = Icons.Default.AutoAwesome,
-      title = "AI Bridge",
-      subtitle = "10d Cap",
-      accent = actions.aiOptimize,
-      onClick = onOpenOptimizer,
-      modifier = Modifier
-        .weight(1f)
-        .fillMaxHeight()
-    )
-    IosControlCenterTile(
-      icon = Icons.Default.PictureAsPdf,
-      title = "A4 Report",
-      subtitle = "Dean PDF",
-      accent = actions.exportDocs,
-      onClick = onExportPdf,
-      modifier = Modifier
-        .weight(1f)
-        .fillMaxHeight()
-    )
+        .fillMaxWidth()
+        .height(IntrinsicSize.Min),
+      horizontalArrangement = Arrangement.spacedBy(9.dp)
+    ) {
+      IosControlCenterTile(
+        icon = Icons.Default.AutoAwesome,
+        title = "AI Bridge Planner",
+        subtitle = "10d Statutory Cap",
+        accent = actions.aiOptimize,
+        onClick = onOpenOptimizer,
+        modifier = Modifier
+          .weight(1f)
+          .fillMaxHeight()
+      )
+      IosControlCenterTile(
+        icon = Icons.Default.PictureAsPdf,
+        title = "Official A4 PDF",
+        subtitle = "Dean Leave Report",
+        accent = actions.exportDocs,
+        onClick = onExportPdf,
+        modifier = Modifier
+          .weight(1f)
+          .fillMaxHeight()
+      )
+    }
   }
 }
 
@@ -792,34 +824,44 @@ private fun IosControlCenterTile(
     modifier = modifier
       .neumorphicExtruded(
         shape = IosSharpButtonShape,
-        elevation = 4.5.dp,
-        blurRadius = 8.5.dp,
+        elevation = 5.5.dp,
+        blurRadius = 11.dp,
         accentTint = accent,
-        accentTintAlpha = 0.045f,
-        borderAlpha = 0.34f
+        accentTintAlpha = 0.055f,
+        borderAlpha = 0.42f
       )
       .clickable { onClick() }
   ) {
-    Column(
+    Row(
       modifier = Modifier
         .fillMaxWidth()
-        .padding(horizontal = 8.dp, vertical = 9.dp),
-      verticalArrangement = Arrangement.spacedBy(6.dp)
+        .padding(horizontal = 11.dp, vertical = 11.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+      // Concentric 3D Neumorphic Icon Housing: carved outer socket + raised 3D jewel orb
+      Box(
+        modifier = Modifier
+          .size(40.dp)
+          .neumorphicInset(
+            shape = IosSharpButtonShape,
+            depth = 2.8.dp,
+            blurRadius = 5.5.dp,
+            accentTint = accent,
+            accentTintAlpha = 0.12f,
+            neu = neu
+          ),
+        contentAlignment = Alignment.Center
       ) {
         Box(
           modifier = Modifier
-            .size(28.dp)
+            .size(30.dp)
             .neumorphicExtruded(
               shape = IosSharpMicroShape,
-              elevation = 2.5.dp,
-              blurRadius = 5.dp,
+              elevation = 2.8.dp,
+              blurRadius = 5.5.dp,
               surfaceColor = accent,
-              borderAlpha = 0.45f,
+              borderAlpha = 0.56f,
               neu = neu
             ),
           contentAlignment = Alignment.Center
@@ -828,22 +870,19 @@ private fun IosControlCenterTile(
             imageVector = icon,
             contentDescription = title,
             tint = Color.White,
-            modifier = Modifier.size(15.dp)
+            modifier = Modifier.size(16.dp)
           )
         }
-        Icon(
-          imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-          contentDescription = null,
-          tint = neu.textSecondary.copy(alpha = 0.72f),
-          modifier = Modifier.size(14.dp)
-        )
       }
-      Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+      Column(
+        modifier = Modifier.weight(1f),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+      ) {
         Text(
           text = title,
-          style = MaterialTheme.typography.labelLarge,
-          fontSize = 11.sp,
-          lineHeight = 13.sp,
+          style = MaterialTheme.typography.titleSmall,
+          fontSize = 12.5.sp,
+          lineHeight = 15.sp,
           fontWeight = FontWeight.ExtraBold,
           color = neu.textPrimary,
           maxLines = 1,
@@ -853,13 +892,34 @@ private fun IosControlCenterTile(
         Text(
           text = subtitle,
           fontFamily = JetBrainsMonoFontFamily,
-          fontSize = 8.5.sp,
-          lineHeight = 10.sp,
+          fontSize = 9.5.sp,
+          lineHeight = 12.sp,
           fontWeight = FontWeight.Bold,
           color = accent,
           maxLines = 1,
           softWrap = false,
           overflow = TextOverflow.Ellipsis
+        )
+      }
+      Box(
+        modifier = Modifier
+          .size(24.dp)
+          .neumorphicExtruded(
+            shape = IosSharpMicroShape,
+            elevation = 2.2.dp,
+            blurRadius = 4.5.dp,
+            accentTint = accent,
+            accentTintAlpha = 0.10f,
+            borderAlpha = 0.42f,
+            neu = neu
+          ),
+        contentAlignment = Alignment.Center
+      ) {
+        Icon(
+          imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+          contentDescription = null,
+          tint = accent,
+          modifier = Modifier.size(14.dp)
         )
       }
     }
@@ -1045,11 +1105,11 @@ private fun EnterpriseTelemetryMicroPill(
     modifier = modifier
       .neumorphicInset(
         shape = IosSharpButtonShape,
-        depth = 2.5.dp,
-        blurRadius = 5.dp,
+        depth = 3.2.dp,
+        blurRadius = 6.5.dp,
         accentTint = accent,
-        accentTintAlpha = 0.04f,
-        borderColor = accent.copy(alpha = 0.25f)
+        accentTintAlpha = 0.055f,
+        borderColor = accent.copy(alpha = 0.28f)
       )
       .clickable { onClick() }
   ) {
@@ -1148,7 +1208,7 @@ object ClinicalDateFormatter {
 }
 
 /**
- * Neumorphic Card Header Row with inset icon well and extruded badge pill.
+ * Neumorphic Card Header Row with concentric 3D inset icon well + raised jewel orb and extruded badge pill.
  */
 @Composable
 fun ExecutiveCardHeaderRow(
@@ -1172,24 +1232,40 @@ fun ExecutiveCardHeaderRow(
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+      // Concentric 3D Neumorphic Icon Housing: carved well + raised inner jewel orb
       Box(
         modifier = Modifier
-          .size(38.dp)
+          .size(42.dp)
           .neumorphicInset(
             shape = IosSharpButtonShape,
-            depth = 2.5.dp,
-            blurRadius = 5.dp,
+            depth = 2.8.dp,
+            blurRadius = 5.5.dp,
             accentTint = iconAccent,
             accentTintAlpha = 0.12f
           ),
         contentAlignment = Alignment.Center
       ) {
-        Icon(
-          imageVector = icon,
-          contentDescription = title,
-          tint = iconAccent,
-          modifier = Modifier.size(19.dp)
-        )
+        Box(
+          modifier = Modifier
+            .size(31.dp)
+            .neumorphicExtruded(
+              shape = IosSharpMicroShape,
+              elevation = 2.4.dp,
+              blurRadius = 4.8.dp,
+              accentTint = iconAccent,
+              accentTintAlpha = 0.14f,
+              borderAlpha = 0.44f,
+              neu = neu
+            ),
+          contentAlignment = Alignment.Center
+        ) {
+          Icon(
+            imageVector = icon,
+            contentDescription = title,
+            tint = iconAccent,
+            modifier = Modifier.size(18.dp)
+          )
+        }
       }
       Column(modifier = Modifier.weight(1f)) {
         Text(
@@ -1223,11 +1299,11 @@ fun ExecutiveCardHeaderRow(
         modifier = Modifier
           .neumorphicExtruded(
             shape = IosSharpBadgeShape,
-            elevation = 2.5.dp,
-            blurRadius = 5.dp,
+            elevation = 3.dp,
+            blurRadius = 6.dp,
             accentTint = badgeAccent,
-            accentTintAlpha = 0.08f,
-            borderAlpha = 0.35f
+            accentTintAlpha = 0.10f,
+            borderAlpha = 0.42f
           )
           .then(if (onBadgeClick != null) Modifier.clickable { onBadgeClick() } else Modifier)
       ) {
@@ -1248,7 +1324,8 @@ fun ExecutiveCardHeaderRow(
 }
 
 /**
- * 1-Tap Native Material 3 Calendar DatePicker + Inset Neumorphic ISO Text Field.
+ * 1-Tap Native Material 3 Calendar DatePicker + Deeply Carved Inset Neumorphic ISO Text Field
+ * with a 3D Extruded Calendar Keycap button.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -1272,8 +1349,8 @@ fun DatePickerOutlinedField(
         .fillMaxWidth()
         .neumorphicInset(
           shape = IosSharpWellShape,
-          depth = 3.dp,
-          blurRadius = 6.dp
+          depth = 3.4.dp,
+          blurRadius = 7.dp
         )
     ) {
       OutlinedTextField(
@@ -1288,14 +1365,27 @@ fun DatePickerOutlinedField(
           )
         },
         trailingIcon = {
-          IconButton(
-            onClick = { showCalendarDialog = true }
+          Box(
+            modifier = Modifier
+              .padding(end = 6.dp)
+              .size(32.dp)
+              .neumorphicExtruded(
+                shape = IosSharpMicroShape,
+                elevation = 2.5.dp,
+                blurRadius = 5.dp,
+                accentTint = BadgeColCyan,
+                accentTintAlpha = 0.12f,
+                borderAlpha = 0.44f,
+                neu = neu
+              )
+              .clickable { showCalendarDialog = true },
+            contentAlignment = Alignment.Center
           ) {
             Icon(
               imageVector = Icons.Default.CalendarMonth,
               contentDescription = "Open Calendar Date Picker for $label",
               tint = BadgeColCyan,
-              modifier = Modifier.size(20.dp)
+              modifier = Modifier.size(17.dp)
             )
           }
         },
@@ -1370,7 +1460,8 @@ fun DatePickerOutlinedField(
 }
 
 /**
- * Tier-3 Progressive Disclosure Accordion Card with Extruded Neumorphic Relief.
+ * Tier-3 Progressive Disclosure Accordion Card with Extruded Neumorphic Relief
+ * and Concentric 3D Icon Well + Extruded Keycap Chevron.
  */
 @Composable
 fun ExecutiveCollapsibleAccordionCard(
@@ -1390,11 +1481,11 @@ fun ExecutiveCollapsibleAccordionCard(
       .fillMaxWidth()
       .neumorphicExtruded(
         shape = IosSharpCardShape,
-        elevation = if (expanded) 5.5.dp else 4.dp,
-        blurRadius = if (expanded) 11.dp else 8.dp,
+        elevation = if (expanded) 6.5.dp else 4.8.dp,
+        blurRadius = if (expanded) 13.dp else 9.5.dp,
         accentTint = accent,
-        accentTintAlpha = 0.04f,
-        borderAlpha = if (expanded) 0.40f else 0.24f
+        accentTintAlpha = 0.045f,
+        borderAlpha = if (expanded) 0.44f else 0.30f
       )
   ) {
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -1413,22 +1504,37 @@ fun ExecutiveCollapsibleAccordionCard(
         ) {
           Box(
             modifier = Modifier
-              .size(36.dp)
+              .size(40.dp)
               .neumorphicInset(
                 shape = IosSharpButtonShape,
-                depth = 2.dp,
-                blurRadius = 4.dp,
+                depth = 2.6.dp,
+                blurRadius = 5.2.dp,
                 accentTint = accent,
                 accentTintAlpha = 0.12f
               ),
             contentAlignment = Alignment.Center
           ) {
-            Icon(
-              imageVector = icon,
-              contentDescription = title,
-              tint = accent,
-              modifier = Modifier.size(18.dp)
-            )
+            Box(
+              modifier = Modifier
+                .size(29.dp)
+                .neumorphicExtruded(
+                  shape = IosSharpMicroShape,
+                  elevation = 2.2.dp,
+                  blurRadius = 4.4.dp,
+                  accentTint = accent,
+                  accentTintAlpha = 0.14f,
+                  borderAlpha = 0.42f,
+                  neu = neu
+                ),
+              contentAlignment = Alignment.Center
+            ) {
+              Icon(
+                imageVector = icon,
+                contentDescription = title,
+                tint = accent,
+                modifier = Modifier.size(16.dp)
+              )
+            }
           }
           Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -1456,16 +1562,16 @@ fun ExecutiveCollapsibleAccordionCard(
 
         Row(
           verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(6.dp)
+          horizontalArrangement = Arrangement.spacedBy(7.dp)
         ) {
           Box(
             modifier = Modifier
               .neumorphicInset(
                 shape = IosSharpBadgeShape,
-                depth = 2.dp,
-                blurRadius = 4.dp,
+                depth = 2.4.dp,
+                blurRadius = 4.8.dp,
                 accentTint = accent,
-                accentTintAlpha = 0.10f
+                accentTintAlpha = 0.11f
               )
           ) {
             Text(
@@ -1479,12 +1585,27 @@ fun ExecutiveCollapsibleAccordionCard(
               modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
             )
           }
-          Icon(
-            imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-            contentDescription = if (expanded) "Collapse" else "Expand",
-            tint = neu.textSecondary,
-            modifier = Modifier.size(20.dp)
-          )
+          Box(
+            modifier = Modifier
+              .size(28.dp)
+              .neumorphicExtruded(
+                shape = IosSharpMicroShape,
+                elevation = 2.4.dp,
+                blurRadius = 4.8.dp,
+                accentTint = accent,
+                accentTintAlpha = if (expanded) 0.14f else 0.05f,
+                borderAlpha = 0.40f,
+                neu = neu
+              ),
+            contentAlignment = Alignment.Center
+          ) {
+            Icon(
+              imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+              contentDescription = if (expanded) "Collapse" else "Expand",
+              tint = if (expanded) accent else neu.textSecondary,
+              modifier = Modifier.size(17.dp)
+            )
+          }
         }
       }
 
@@ -1505,7 +1626,7 @@ fun ExecutiveCollapsibleAccordionCard(
 }
 
 /**
- * Executive Neumorphic Dialog Header with an inset icon badge, primary title, and monospace subtitle.
+ * Executive Neumorphic Dialog Header with a concentric 3D inset icon badge, primary title, and monospace subtitle.
  */
 @Composable
 fun ExecutiveDialogHeader(
@@ -1523,22 +1644,37 @@ fun ExecutiveDialogHeader(
   ) {
     Box(
       modifier = Modifier
-        .size(38.dp)
+        .size(42.dp)
         .neumorphicInset(
           shape = IosSharpButtonShape,
-          depth = 2.5.dp,
-          blurRadius = 5.dp,
+          depth = 2.8.dp,
+          blurRadius = 5.5.dp,
           accentTint = accent,
           accentTintAlpha = 0.14f
         ),
       contentAlignment = Alignment.Center
     ) {
-      Icon(
-        imageVector = icon,
-        contentDescription = title,
-        tint = accent,
-        modifier = Modifier.size(19.dp)
-      )
+      Box(
+        modifier = Modifier
+          .size(31.dp)
+          .neumorphicExtruded(
+            shape = IosSharpMicroShape,
+            elevation = 2.4.dp,
+            blurRadius = 4.8.dp,
+            accentTint = accent,
+            accentTintAlpha = 0.16f,
+            borderAlpha = 0.45f,
+            neu = neu
+          ),
+        contentAlignment = Alignment.Center
+      ) {
+        Icon(
+          imageVector = icon,
+          contentDescription = title,
+          tint = accent,
+          modifier = Modifier.size(18.dp)
+        )
+      }
     }
 
     Column(modifier = Modifier.weight(1f)) {

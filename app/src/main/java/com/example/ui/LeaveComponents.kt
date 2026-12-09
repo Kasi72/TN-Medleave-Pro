@@ -130,13 +130,14 @@ fun IosSegmentedYearSelector(
   modifier: Modifier = Modifier
 ) {
   val neu = com.example.ui.theme.LocalNeumorphicColors.current
+  val stadiumShape = RoundedCornerShape(50)
   Box(
     modifier = modifier
       .fillMaxWidth()
       .neumorphicInset(
-        shape = IosSharpWellShape,
-        depth = 3.dp,
-        blurRadius = 6.dp,
+        shape = stadiumShape,
+        depth = 4.dp,
+        blurRadius = 8.dp,
         neu = neu
       )
   ) {
@@ -152,49 +153,35 @@ fun IosSegmentedYearSelector(
         Box(
           modifier = Modifier
             .weight(1f)
-            .height(38.dp)
+            .height(36.dp)
             .then(
               if (isSelected) {
                 Modifier.neumorphicExtruded(
-                  shape = IosSharpButtonShape,
-                  elevation = 3.dp,
-                  blurRadius = 6.dp,
-                  surfaceColor = neu.primaryAccent,
-                  borderAlpha = 0.45f,
+                  shape = stadiumShape,
+                  elevation = 3.5.dp,
+                  blurRadius = 7.dp,
+                  surfaceColor = neu.surfaceRaised,
                   neu = neu
                 )
               } else {
-                Modifier.clip(IosSharpButtonShape)
+                Modifier.clip(stadiumShape)
               }
             )
             .clickable { onSelectYear(year) }
             .testTag("year_segment_$year"),
           contentAlignment = Alignment.Center
         ) {
-          Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-          ) {
-            if (isSelected) {
-              Box(
-                modifier = Modifier
-                  .size(width = 5.dp, height = 5.dp)
-                  .clip(IosSharpMicroShape)
-                  .background(Color.White)
-              )
-            }
-            Text(
-              text = year.toString(),
-              fontFamily = JetBrainsMonoFontFamily,
-              fontSize = 13.sp,
-              lineHeight = 16.sp,
-              letterSpacing = (-0.2).sp,
-              fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
-              color = if (isSelected) Color.White else neu.textSecondary,
-              maxLines = 1,
-              softWrap = false
-            )
-          }
+          Text(
+            text = year.toString(),
+            fontFamily = JetBrainsMonoFontFamily,
+            fontSize = 13.sp,
+            lineHeight = 16.sp,
+            letterSpacing = (-0.2).sp,
+            fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
+            color = if (isSelected) neu.primaryAccent else neu.textSecondary,
+            maxLines = 1,
+            softWrap = false
+          )
         }
       }
     }
@@ -391,16 +378,23 @@ fun LeaveRecordSquircleRow(
     HighlightStatus.NORMAL -> accent
   }
 
+  val friendlyDate = remember(record.dateIso) {
+    ClinicalDateFormatter.formatFriendlyDate(record.dateIso)
+  }
+  val dowTag = remember(record.dateIso) {
+    ClinicalDateFormatter.dayOfWeekShort(record.dateIso)
+  }
+
   Box(
     modifier = Modifier
       .fillMaxWidth()
       .neumorphicExtruded(
         shape = IosSharpCardShape,
-        elevation = 4.5.dp,
-        blurRadius = 9.dp,
+        elevation = 5.dp,
+        blurRadius = 10.dp,
         accentTint = rowGlassAccent,
-        accentTintAlpha = if (status != HighlightStatus.NORMAL) 0.06f else 0.03f,
-        borderAlpha = if (status != HighlightStatus.NORMAL) 0.45f else 0.25f,
+        accentTintAlpha = if (status != HighlightStatus.NORMAL) 0.045f else 0.025f,
+        borderAlpha = if (status != HighlightStatus.NORMAL) 0.42f else 0.30f,
         neu = neu
       )
   ) {
@@ -408,187 +402,224 @@ fun LeaveRecordSquircleRow(
       modifier = Modifier
         .fillMaxWidth()
         .padding(14.dp),
-      verticalArrangement = Arrangement.spacedBy(9.dp)
+      verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+      // =========================================================================
+      // TIER 1: Precision Calendar+Category Monolith (Left) + Clinical Details (Right)
+      // =========================================================================
       Row(
         modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.Top
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
       ) {
-        // Inset Neumorphic Category Badge (stacked micro-typography prevents edge-clipping on multi-word labels)
+        // Left Architectural Calendar + Category Monolith (passes record.dateIso so it never duplicates COL/COL)
         LedgerCategoryInsetBadge(
           cat = cat,
-          accent = accent
+          accent = accent,
+          dateIso = record.dateIso
         )
 
-        Spacer(modifier = Modifier.width(12.dp))
-
-        Column(modifier = Modifier.weight(1f)) {
-          val friendlyDate = remember(record.dateIso) {
-            ClinicalDateFormatter.formatFriendlyDate(record.dateIso)
-          }
-          val dowTag = remember(record.dateIso) {
-            ClinicalDateFormatter.dayOfWeekShort(record.dateIso)
-          }
-
+        Column(
+          modifier = Modifier.weight(1f),
+          verticalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+          // Header Row: Date & Day on Left | Status Pill Flush-Right
           Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier.horizontalScroll(rememberScrollState())
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
           ) {
-            Text(
-              text = friendlyDate,
-              fontFamily = JetBrainsMonoFontFamily,
-              fontWeight = FontWeight.ExtraBold,
-              fontSize = 15.sp,
-              color = MaterialTheme.colorScheme.onSurface,
-              maxLines = 1,
-              softWrap = false
-            )
-            if (dowTag != null) {
-              Box(
-                modifier = Modifier.neumorphicInset(
-                  shape = IosSharpMicroShape,
-                  depth = 1.5.dp,
-                  blurRadius = 3.dp,
-                  neu = neu
-                )
-              ) {
-                Text(
-                  text = dowTag,
-                  fontFamily = JetBrainsMonoFontFamily,
-                  fontSize = 9.sp,
-                  lineHeight = 11.sp,
-                  fontWeight = FontWeight.Bold,
-                  color = neu.textSecondary,
-                  maxLines = 1,
-                  softWrap = false,
-                  modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
-                )
-              }
-            }
-            if (record.isHalfDay || session != HalfDaySession.FULL_DAY) {
-              Box(
-                modifier = Modifier.neumorphicInset(
-                  shape = IosSharpMicroShape,
-                  depth = 1.5.dp,
-                  blurRadius = 3.dp,
-                  accentTint = accent,
-                  accentTintAlpha = 0.14f,
-                  neu = neu
-                )
-              ) {
-                Text(
-                  text = session.badgeLabel,
-                  fontFamily = JetBrainsMonoFontFamily,
-                  fontSize = 9.sp,
-                  lineHeight = 11.sp,
-                  fontWeight = FontWeight.Bold,
-                  color = accent,
-                  maxLines = 1,
-                  softWrap = false,
-                  modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
-                )
-              }
-            }
-            if (status != HighlightStatus.NORMAL) {
-              val (badgeColor, badgeIcon) = when (status) {
-                HighlightStatus.ALERT_RED -> StatusAlertRed to Icons.Default.ErrorOutline
-                HighlightStatus.VERIFIED_GREEN -> StatusVerifiedGreen to Icons.Default.CheckCircle
-                HighlightStatus.PENDING_ORANGE -> StatusPendingOrange to Icons.Default.Schedule
-                else -> accent to Icons.Default.CheckCircle
-              }
-              Box(
-                modifier = Modifier.neumorphicInset(
-                  shape = IosSharpMicroShape,
-                  depth = 1.5.dp,
-                  blurRadius = 3.dp,
-                  accentTint = badgeColor,
-                  accentTintAlpha = 0.12f,
-                  borderColor = badgeColor.copy(alpha = 0.30f),
-                  neu = neu
-                )
-              ) {
-                Row(
-                  modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
-                  verticalAlignment = Alignment.CenterVertically
-                ) {
-                  Icon(
-                    imageVector = badgeIcon,
-                    contentDescription = null,
-                    tint = badgeColor,
-                    modifier = Modifier.size(12.dp)
+            Row(
+              modifier = Modifier
+                .weight(1f)
+                .padding(end = 6.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+              Text(
+                text = if (dowTag != null) "$friendlyDate • $dowTag" else friendlyDate,
+                fontFamily = JetBrainsMonoFontFamily,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 14.sp,
+                lineHeight = 17.sp,
+                letterSpacing = (-0.3).sp,
+                color = neu.textPrimary,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+              )
+
+              if (record.isHalfDay || session != HalfDaySession.FULL_DAY) {
+                Box(
+                  modifier = Modifier.neumorphicInset(
+                    shape = IosSharpMicroShape,
+                    depth = 1.5.dp,
+                    blurRadius = 3.dp,
+                    accentTint = accent,
+                    accentTintAlpha = 0.14f,
+                    borderColor = accent.copy(alpha = 0.32f),
+                    neu = neu
                   )
-                  Spacer(modifier = Modifier.width(4.dp))
+                ) {
                   Text(
-                    text = status.label,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = badgeColor,
+                    text = session.badgeLabel,
+                    fontFamily = JetBrainsMonoFontFamily,
+                    fontSize = 8.5.sp,
+                    lineHeight = 10.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = accent,
                     maxLines = 1,
-                    softWrap = false
+                    softWrap = false,
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.5.dp)
                   )
                 }
               }
             }
+
+            // Flush-Right Status / Credit Pill (Maintains 100% geometric balance on every card)
+            val (badgeColor, badgeIcon, badgeLabel) = when (status) {
+              HighlightStatus.ALERT_RED -> Triple(StatusAlertRed, Icons.Default.ErrorOutline, status.label)
+              HighlightStatus.VERIFIED_GREEN -> Triple(StatusVerifiedGreen, Icons.Default.CheckCircle, status.label)
+              HighlightStatus.PENDING_ORANGE -> Triple(StatusPendingOrange, Icons.Default.Schedule, status.label)
+              HighlightStatus.NORMAL -> Triple(
+                accent,
+                Icons.Default.CheckCircle,
+                if (record.isHalfDay) "0.5d Logged" else "1.0d Logged"
+              )
+            }
+            Box(
+              modifier = Modifier.neumorphicInset(
+                shape = IosSharpBadgeShape,
+                depth = 1.5.dp,
+                blurRadius = 3.dp,
+                accentTint = badgeColor,
+                accentTintAlpha = 0.10f,
+                borderColor = badgeColor.copy(alpha = 0.34f),
+                neu = neu
+              )
+            ) {
+              Row(
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+              ) {
+                Icon(
+                  imageVector = badgeIcon,
+                  contentDescription = null,
+                  tint = badgeColor,
+                  modifier = Modifier.size(11.dp)
+                )
+                Text(
+                  text = badgeLabel,
+                  fontFamily = JetBrainsMonoFontFamily,
+                  fontSize = 9.5.sp,
+                  lineHeight = 11.5.sp,
+                  fontWeight = FontWeight.ExtraBold,
+                  color = badgeColor,
+                  maxLines = 1,
+                  softWrap = false
+                )
+              }
+            }
           }
 
-          Spacer(modifier = Modifier.height(3.dp))
-
+          // Clinical Note / Category Description
           Text(
             text = if (record.notes.isNotBlank()) record.notes else cat.fullTitle,
             style = MaterialTheme.typography.bodyMedium,
+            fontSize = 12.5.sp,
+            lineHeight = 16.5.sp,
+            fontWeight = FontWeight.Medium,
             color = neu.textSecondary,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
           )
 
+          // Full-Width Sculpted Paired Duty / Leave Bar (Zero truncation)
           if (record.pairedDateIso.isNotBlank()) {
             val friendlyPaired = remember(record.pairedDateIso) {
               ClinicalDateFormatter.formatFriendlyWithDay(record.pairedDateIso)
             }
             val pairedAccent = if (neu.isDark) Color(0xFF22D3EE) else BadgeColCyan
-            Spacer(modifier = Modifier.height(4.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-              Icon(
-                imageVector = Icons.Default.Link,
-                contentDescription = null,
-                tint = pairedAccent,
-                modifier = Modifier.size(14.dp)
-              )
-              Spacer(modifier = Modifier.width(4.dp))
-              Text(
-                text = "Paired Duty / Leave: $friendlyPaired (${record.pairedDateIso})",
-                style = MaterialTheme.typography.labelMedium,
-                color = pairedAccent,
-                fontSize = 11.sp,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis
-              )
+            Box(
+              modifier = Modifier
+                .fillMaxWidth()
+                .neumorphicInset(
+                  shape = IosSharpMicroShape,
+                  depth = 1.5.dp,
+                  blurRadius = 3.dp,
+                  accentTint = pairedAccent,
+                  accentTintAlpha = 0.07f,
+                  borderColor = pairedAccent.copy(alpha = 0.26f),
+                  neu = neu
+                )
+            ) {
+              Row(
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .padding(horizontal = 8.dp, vertical = 4.5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+              ) {
+                Row(
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(5.dp),
+                  modifier = Modifier.weight(1f)
+                ) {
+                  Icon(
+                    imageVector = Icons.Default.Link,
+                    contentDescription = null,
+                    tint = pairedAccent,
+                    modifier = Modifier.size(13.dp)
+                  )
+                  Text(
+                    text = "Paired: $friendlyPaired",
+                    fontFamily = JetBrainsMonoFontFamily,
+                    color = pairedAccent,
+                    fontSize = 10.sp,
+                    lineHeight = 12.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
+                  )
+                }
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                  text = record.pairedDateIso,
+                  fontFamily = JetBrainsMonoFontFamily,
+                  color = neu.textSecondary,
+                  fontSize = 9.5.sp,
+                  lineHeight = 11.5.sp,
+                  fontWeight = FontWeight.SemiBold,
+                  maxLines = 1,
+                  softWrap = false
+                )
+              }
             }
           }
         }
       }
 
-      // Band 1: Full-width scrollable SR Verification, Workflow & Ref Pills (never squeezed by action buttons)
+      // =========================================================================
+      // TIER 2: Symmetrical 50/50 Governance & Paperwork Stage Strip (Uniform 34.dp Height)
+      // =========================================================================
       Row(
+        modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier
-          .fillMaxWidth()
-          .horizontalScroll(rememberScrollState())
-          .padding(vertical = 2.dp)
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
       ) {
         Box(
           modifier = Modifier
-            .defaultMinSize(minHeight = 32.dp)
-            .neumorphicExtruded(
+            .weight(1f)
+            .height(34.dp)
+            .neumorphicInset(
               shape = IosSharpBadgeShape,
-              elevation = 2.dp,
-              blurRadius = 4.dp,
+              depth = 1.8.dp,
+              blurRadius = 3.5.dp,
               accentTint = srAccent,
-              accentTintAlpha = 0.09f,
-              borderAlpha = 0.35f,
+              accentTintAlpha = 0.08f,
+              borderColor = srAccent.copy(alpha = 0.34f),
               neu = neu
             )
             .clickable {
@@ -598,11 +629,11 @@ fun LeaveRecordSquircleRow(
                 onOpenCertificateVault(record, resolvedMeta)
               }
             }
+            .padding(horizontal = 10.dp)
             .testTag("sr_toggle_${record.id}"),
           contentAlignment = Alignment.Center
         ) {
           Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp)
           ) {
@@ -617,10 +648,11 @@ fun LeaveRecordSquircleRow(
               fontFamily = JetBrainsMonoFontFamily,
               fontSize = 9.5.sp,
               lineHeight = 12.sp,
-              fontWeight = FontWeight.Bold,
+              fontWeight = FontWeight.ExtraBold,
               color = srAccent,
               maxLines = 1,
-              softWrap = false
+              softWrap = false,
+              overflow = TextOverflow.Ellipsis
             )
           }
         }
@@ -628,73 +660,85 @@ fun LeaveRecordSquircleRow(
         if (onOpenPaperworkSheet != null) {
           LeaveStageChip(
             workflow = workflow,
-            onClick = { onOpenPaperworkSheet(record) }
+            onClick = { onOpenPaperworkSheet(record) },
+            modifier = Modifier.weight(1f)
           )
-        }
-
-        if (resolvedMeta.orderRefNo.isNotBlank() || resolvedMeta.certificatePhotoUri.isNotBlank()) {
-          Box(
-            modifier = Modifier
-              .defaultMinSize(minHeight = 32.dp)
-              .neumorphicExtruded(
-                shape = IosSharpBadgeShape,
-                elevation = 2.dp,
-                blurRadius = 4.dp,
-                accentTint = BadgeOnDutyBlue,
-                accentTintAlpha = 0.09f,
-                borderAlpha = 0.35f,
-                neu = neu
-              )
-              .clickable {
-                onOpenCertificateVault?.invoke(record, resolvedMeta)
-              },
-            contentAlignment = Alignment.Center
-          ) {
-            Text(
-              text = buildString {
-                if (resolvedMeta.orderRefNo.isNotBlank()) append("Ref: ${resolvedMeta.orderRefNo}")
-                if (resolvedMeta.certificatePhotoUri.isNotBlank()) {
-                  if (isNotEmpty()) append(" • ")
-                  append("Cert Photo")
-                }
-              },
-              fontFamily = JetBrainsMonoFontFamily,
-              fontSize = 9.5.sp,
-              lineHeight = 12.sp,
-              fontWeight = FontWeight.Bold,
-              color = BadgeOnDutyBlue,
-              maxLines = 1,
-              softWrap = false,
-              modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-            )
-          }
         }
       }
 
-      // Band 2: Clean right-aligned Action Buttons (Edit, Vault, Delete) with generous spacing & zero overlap
-      Row(
+      // Optional Order Reference / Certificate Attachment Bar (Full-Width when present)
+      if (resolvedMeta.orderRefNo.isNotBlank() || resolvedMeta.certificatePhotoUri.isNotBlank()) {
+        Box(
+          modifier = Modifier
+            .fillMaxWidth()
+            .height(30.dp)
+            .neumorphicInset(
+              shape = IosSharpBadgeShape,
+              depth = 1.5.dp,
+              blurRadius = 3.dp,
+              accentTint = BadgeOnDutyBlue,
+              accentTintAlpha = 0.08f,
+              borderColor = BadgeOnDutyBlue.copy(alpha = 0.32f),
+              neu = neu
+            )
+            .clickable {
+              onOpenCertificateVault?.invoke(record, resolvedMeta)
+            }
+            .padding(horizontal = 10.dp),
+          contentAlignment = Alignment.CenterStart
+        ) {
+          Text(
+            text = buildString {
+              if (resolvedMeta.orderRefNo.isNotBlank()) append("ORDER REF: ${resolvedMeta.orderRefNo}")
+              if (resolvedMeta.certificatePhotoUri.isNotBlank()) {
+                if (isNotEmpty()) append("  •  ")
+                append("CERTIFICATE PHOTO ATTACHED")
+              }
+            },
+            fontFamily = JetBrainsMonoFontFamily,
+            fontSize = 9.5.sp,
+            lineHeight = 12.sp,
+            fontWeight = FontWeight.ExtraBold,
+            color = BadgeOnDutyBlue,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
+          )
+        }
+      }
+
+      // =========================================================================
+      // TIER 3: Full-Width Recessed Neumorphic Action Dock (Edit | SR Vault | Delete)
+      // =========================================================================
+      Box(
         modifier = Modifier
           .fillMaxWidth()
-          .padding(top = 1.dp),
-        horizontalArrangement = Arrangement.End,
-        verticalAlignment = Alignment.CenterVertically
+          .neumorphicInset(
+            shape = IosSharpWellShape,
+            depth = 2.dp,
+            blurRadius = 4.dp,
+            neu = neu
+          )
+          .padding(4.dp)
       ) {
         Row(
+          modifier = Modifier.fillMaxWidth(),
           verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(8.dp)
+          horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
           if (onEditRecord != null) {
             val editAccent = if (neu.isDark) Color(0xFF22D3EE) else BadgeColCyan
             Box(
               modifier = Modifier
-                .defaultMinSize(minHeight = 34.dp)
+                .weight(1f)
+                .height(32.dp)
                 .neumorphicExtruded(
-                  shape = IosSharpBadgeShape,
+                  shape = IosSharpButtonShape,
                   elevation = 2.dp,
                   blurRadius = 4.dp,
                   accentTint = editAccent,
-                  accentTintAlpha = 0.09f,
-                  borderAlpha = 0.34f,
+                  accentTintAlpha = 0.06f,
+                  borderAlpha = 0.36f,
                   neu = neu
                 )
                 .clickable { onEditRecord(record) }
@@ -702,7 +746,7 @@ fun LeaveRecordSquircleRow(
               contentAlignment = Alignment.Center
             ) {
               Row(
-                modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                modifier = Modifier.padding(horizontal = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp)
               ) {
@@ -713,10 +757,10 @@ fun LeaveRecordSquircleRow(
                   modifier = Modifier.size(13.dp)
                 )
                 Text(
-                  text = "Edit",
-                  fontSize = 10.5.sp,
+                  text = "Edit Entry",
+                  fontSize = 11.sp,
                   lineHeight = 13.sp,
-                  fontWeight = FontWeight.Bold,
+                  fontWeight = FontWeight.ExtraBold,
                   color = editAccent,
                   maxLines = 1,
                   softWrap = false
@@ -727,17 +771,18 @@ fun LeaveRecordSquircleRow(
 
           if (onOpenCertificateVault != null) {
             val hasVaultData = resolvedMeta.certificatePhotoUri.isNotBlank() || resolvedMeta.orderRefNo.isNotBlank()
-            val vaultTint = if (hasVaultData) EmeraldOptimal else neu.textSecondary
+            val vaultTint = if (hasVaultData) EmeraldOptimal else neu.textPrimary
             Box(
               modifier = Modifier
-                .defaultMinSize(minHeight = 34.dp)
+                .weight(1f)
+                .height(32.dp)
                 .neumorphicExtruded(
-                  shape = IosSharpBadgeShape,
+                  shape = IosSharpButtonShape,
                   elevation = 2.dp,
                   blurRadius = 4.dp,
                   accentTint = vaultTint,
-                  accentTintAlpha = if (hasVaultData) 0.10f else 0.03f,
-                  borderAlpha = 0.32f,
+                  accentTintAlpha = if (hasVaultData) 0.08f else 0.03f,
+                  borderAlpha = 0.34f,
                   neu = neu
                 )
                 .clickable { onOpenCertificateVault(record, resolvedMeta) }
@@ -745,21 +790,21 @@ fun LeaveRecordSquircleRow(
               contentAlignment = Alignment.Center
             ) {
               Row(
-                modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                modifier = Modifier.padding(horizontal = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp)
               ) {
                 Icon(
                   imageVector = Icons.Default.Description,
                   contentDescription = "Certificate Vault & SR Status",
-                  tint = vaultTint,
+                  tint = if (hasVaultData) EmeraldOptimal else neu.primaryAccent,
                   modifier = Modifier.size(13.dp)
                 )
                 Text(
-                  text = "Vault",
-                  fontSize = 10.5.sp,
+                  text = "SR Vault",
+                  fontSize = 11.sp,
                   lineHeight = 13.sp,
-                  fontWeight = FontWeight.Bold,
+                  fontWeight = FontWeight.ExtraBold,
                   color = vaultTint,
                   maxLines = 1,
                   softWrap = false
@@ -770,31 +815,27 @@ fun LeaveRecordSquircleRow(
 
           Box(
             modifier = Modifier
-              .defaultMinSize(minWidth = 36.dp, minHeight = 34.dp)
+              .width(42.dp)
+              .height(32.dp)
               .neumorphicExtruded(
-                shape = IosSharpBadgeShape,
+                shape = IosSharpButtonShape,
                 elevation = 2.dp,
                 blurRadius = 4.dp,
                 accentTint = StatusAlertRed,
-                accentTintAlpha = 0.09f,
-                borderAlpha = 0.32f,
+                accentTintAlpha = 0.07f,
+                borderAlpha = 0.34f,
                 neu = neu
               )
               .clickable { onDelete(record.id) }
               .testTag("delete_leave_${record.id}"),
             contentAlignment = Alignment.Center
           ) {
-            Row(
-              modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-              verticalAlignment = Alignment.CenterVertically
-            ) {
-              Icon(
-                imageVector = Icons.Default.DeleteOutline,
-                contentDescription = "Delete Leave Record",
-                tint = StatusAlertRed,
-                modifier = Modifier.size(15.dp)
-              )
-            }
+            Icon(
+              imageVector = Icons.Default.DeleteOutline,
+              contentDescription = "Delete Leave Record",
+              tint = StatusAlertRed,
+              modifier = Modifier.size(15.dp)
+            )
           }
         }
       }
@@ -822,14 +863,15 @@ private fun LedgerCategoryInsetBadge(
     else -> cat.shortLabel
   }
 
-  val dayAndMonth: Pair<String, String>? = remember(dateIso) {
+  val parsedCalendarTile: Triple<String, String, String>? = remember(dateIso) {
     val clean = dateIso.trim()
     if (clean.length == 10) {
       runCatching {
         val ld = java.time.LocalDate.parse(clean)
         val dayStr = String.format("%02d", ld.dayOfMonth)
         val monthStr = ld.month.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.ENGLISH).uppercase()
-        dayStr to monthStr
+        val yearShort = "'${(ld.year % 100).toString().padStart(2, '0')}"
+        Triple(dayStr, monthStr, yearShort)
       }.getOrNull()
     } else {
       null
@@ -838,15 +880,15 @@ private fun LedgerCategoryInsetBadge(
 
   Box(
     modifier = Modifier
-      .width(62.dp)
-      .defaultMinSize(minHeight = 56.dp)
+      .width(64.dp)
+      .defaultMinSize(minHeight = 64.dp)
       .neumorphicInset(
         shape = IosSharpButtonShape,
         depth = 2.5.dp,
         blurRadius = 5.dp,
         accentTint = accent,
-        accentTintAlpha = 0.10f,
-        borderColor = accent.copy(alpha = 0.30f),
+        accentTintAlpha = 0.08f,
+        borderColor = accent.copy(alpha = 0.34f),
         neu = neu
       ),
     contentAlignment = Alignment.TopCenter
@@ -855,12 +897,12 @@ private fun LedgerCategoryInsetBadge(
       modifier = Modifier.fillMaxWidth(),
       horizontalAlignment = Alignment.CenterHorizontally
     ) {
-      // Top Tier: Solid Jewel Category Header Strip
+      // Top Tier: Solid Jewel Category Header Cap
       Box(
         modifier = Modifier
           .fillMaxWidth()
           .background(accent)
-          .padding(horizontal = 4.dp, vertical = 3.dp),
+          .padding(horizontal = 4.dp, vertical = 3.5.dp),
         contentAlignment = Alignment.Center
       ) {
         Text(
@@ -868,55 +910,57 @@ private fun LedgerCategoryInsetBadge(
           fontFamily = JetBrainsMonoFontFamily,
           fontWeight = FontWeight.ExtraBold,
           color = Color.White,
-          fontSize = if (badgeCode.length >= 6) 8.sp else 9.5.sp,
-          lineHeight = 10.sp,
-          letterSpacing = 0.2.sp,
+          fontSize = if (badgeCode.length >= 6) 8.5.sp else 9.5.sp,
+          lineHeight = 11.sp,
+          letterSpacing = 0.3.sp,
           textAlign = TextAlign.Center,
           maxLines = 1,
           softWrap = false
         )
       }
 
-      // Bottom Tier: Calendar Day & Short Month Readout
-      if (dayAndMonth != null) {
-        val (dayNum, monthShort) = dayAndMonth
+      // Bottom Tier: Precision Calendar Day Numeral & Month-Year Readout
+      if (parsedCalendarTile != null) {
+        val (dayNum, monthShort, yearShort) = parsedCalendarTile
         Column(
-          modifier = Modifier.padding(vertical = 4.dp),
-          horizontalAlignment = Alignment.CenterHorizontally
+          modifier = Modifier.padding(top = 5.dp, bottom = 5.dp),
+          horizontalAlignment = Alignment.CenterHorizontally,
+          verticalArrangement = Arrangement.spacedBy(1.dp)
         ) {
           Text(
             text = dayNum,
             fontFamily = JetBrainsMonoFontFamily,
             fontWeight = FontWeight.ExtraBold,
             color = neu.textPrimary,
-            fontSize = 15.sp,
-            lineHeight = 17.sp,
+            fontSize = 18.sp,
+            lineHeight = 20.sp,
+            letterSpacing = (-0.5).sp,
             maxLines = 1,
             softWrap = false
           )
           Text(
-            text = monthShort,
+            text = "$monthShort $yearShort",
             fontFamily = JetBrainsMonoFontFamily,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.ExtraBold,
             color = accent,
             fontSize = 8.5.sp,
             lineHeight = 10.sp,
-            letterSpacing = 0.4.sp,
+            letterSpacing = 0.3.sp,
             maxLines = 1,
             softWrap = false
           )
         }
       } else {
         Box(
-          modifier = Modifier.padding(vertical = 10.dp),
+          modifier = Modifier.padding(vertical = 12.dp),
           contentAlignment = Alignment.Center
         ) {
           Text(
-            text = cat.shortLabel,
-            style = MaterialTheme.typography.labelLarge,
+            text = cat.code,
+            fontFamily = JetBrainsMonoFontFamily,
             fontWeight = FontWeight.ExtraBold,
             color = accent,
-            fontSize = 12.sp,
+            fontSize = 11.sp,
             textAlign = TextAlign.Center,
             maxLines = 1,
             softWrap = false
@@ -1136,13 +1180,15 @@ fun AddLeaveRecordDialog(
             ) {
               Row(
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier
                   .fillMaxWidth()
                   .clickable { autoSkipWeekendsAndGh = !autoSkipWeekendsAndGh }
               ) {
-                Checkbox(
+                NeumorphicCheckbox(
                   checked = autoSkipWeekendsAndGh,
-                  onCheckedChange = { autoSkipWeekendsAndGh = it }
+                  onCheckedChange = { autoSkipWeekendsAndGh = it },
+                  accentColor = EmeraldOptimal
                 )
                 Column(modifier = Modifier.weight(1f)) {
                   Text(

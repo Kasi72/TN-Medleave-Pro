@@ -267,14 +267,17 @@ object TnHolidayBackgroundSyncService {
                 isRestrictedHoliday = isRh,
                 monthNameTamil = monthTa
               )
-              newEntities.add(
-                TnHolidayEntity.fromDomainModel(
-                  item = item,
-                  sourceOrigin = "Synced via $successfulEndpoint (${parsedDate.year})",
-                  syncedAt = nowMillis
+              val dedupeKey = "${item.dateIso}_${item.isRestrictedHoliday}"
+              if (seenDateTypeKeys.add(dedupeKey)) {
+                newEntities.add(
+                  TnHolidayEntity.fromDomainModel(
+                    item = item,
+                    sourceOrigin = "Synced via $successfulEndpoint (${parsedDate.year})",
+                    syncedAt = nowMillis
+                  )
                 )
-              )
-              syncedNames.add("$dateIso: $nameEn (${if (isRh) "RH" else "GH"})")
+                syncedNames.add("$dateIso: $nameEn (${if (isRh) "RH" else "GH"})")
+              }
             }
           }
         }
@@ -302,14 +305,17 @@ object TnHolidayBackgroundSyncService {
           )
         )
         fallbackMultiYearItems.forEach { item ->
-          newEntities.add(
-            TnHolidayEntity.fromDomainModel(
-              item = item,
-              sourceOrigin = "Erode Collectorate / GEMCH Multi-Year Sync",
-              syncedAt = nowMillis
+          val dedupeKey = "${item.dateIso}_${item.isRestrictedHoliday}"
+          if (seenDateTypeKeys.add(dedupeKey)) {
+            newEntities.add(
+              TnHolidayEntity.fromDomainModel(
+                item = item,
+                sourceOrigin = "Erode Collectorate / GEMCH Multi-Year Sync",
+                syncedAt = nowMillis
+              )
             )
-          )
-          syncedNames.add("${item.dateIso}: ${item.nameEnglish}")
+            syncedNames.add("${item.dateIso}: ${item.nameEnglish}")
+          }
         }
       }
 

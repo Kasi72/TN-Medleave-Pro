@@ -151,7 +151,8 @@ fun OverviewTabScreen(
     contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 104.dp),
     verticalArrangement = Arrangement.spacedBy(12.dp)
   ) {
-    // 1. Pinned Compact Executive HOD Identity, 3-Well Quota Bar & Inline Year Pill Selector
+    // 1. Pinned Paper Critic / ui-neumorphism Governance Hero Card:
+    //    Circular 3D Neumorphic Dial Gauge + 2x3 Recessed Cushion Score Pills + Stadium Year Selector
     item {
       val officerName = remember(state.selectedYear, state.allRecords.size) {
         HodProfileSettingsStore.getOfficerName(context)
@@ -162,165 +163,16 @@ fun OverviewTabScreen(
       val officerCollege = remember(state.selectedYear, state.allRecords.size) {
         HodProfileSettingsStore.getCollege(context)
       }
-      val officerIfhrmsId = remember(state.selectedYear, state.allRecords.size) {
-        HodProfileSettingsStore.getIfhrmsId(context)
-      }
 
-      val neu = com.example.ui.theme.LocalNeumorphicColors.current
-      EnterpriseMeshHeroContainer(
-        cornerRadius = 20.dp,
-        primaryGlowColor = neu.primaryAccent,
-        secondaryGlowColor = neu.secondaryAccent
-      ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-          ) {
-            Row(
-              modifier = Modifier.weight(1f),
-              verticalAlignment = Alignment.CenterVertically
-            ) {
-              Box(
-                modifier = Modifier
-                  .size(42.dp)
-                  .neumorphicExtruded(
-                    shape = IosSharpButtonShape,
-                    elevation = 3.dp,
-                    blurRadius = 6.dp,
-                    surfaceColor = neu.primaryAccent,
-                    borderAlpha = 0.50f,
-                    neu = neu
-                  ),
-                contentAlignment = Alignment.Center
-              ) {
-                Icon(
-                  imageVector = Icons.Default.LocalHospital,
-                  contentDescription = null,
-                  tint = Color.White,
-                  modifier = Modifier.size(21.dp)
-                )
-              }
-              Spacer(modifier = Modifier.width(11.dp))
-              Column(modifier = Modifier.weight(1f)) {
-                Text(
-                  text = officerName,
-                  style = MaterialTheme.typography.titleMedium,
-                  color = neu.textPrimary,
-                  fontSize = 15.5.sp,
-                  letterSpacing = (-0.3).sp,
-                  fontWeight = FontWeight.ExtraBold,
-                  maxLines = 1,
-                  softWrap = false,
-                  overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                )
-                Text(
-                  text = "$officerRoleAndDept • $officerCollege",
-                  style = MaterialTheme.typography.bodyMedium,
-                  color = neu.textSecondary,
-                  fontSize = 10.5.sp,
-                  lineHeight = 13.sp,
-                  fontWeight = FontWeight.Medium,
-                  maxLines = 1,
-                  softWrap = false,
-                  overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                )
-              }
-            }
-
-            Spacer(modifier = Modifier.width(8.dp))
-
-            Box(
-              modifier = Modifier
-                .height(26.dp)
-                .neumorphicInset(
-                  shape = IosSharpBadgeShape,
-                  depth = 2.dp,
-                  blurRadius = 4.dp,
-                  accentTint = neu.primaryAccent,
-                  accentTintAlpha = 0.10f,
-                  borderColor = neu.primaryAccent.copy(alpha = 0.35f),
-                  neu = neu
-                )
-            ) {
-              Row(
-                modifier = Modifier
-                  .padding(horizontal = 8.dp)
-                  .align(Alignment.Center),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
-              ) {
-                Box(
-                  modifier = Modifier
-                    .size(5.dp)
-                    .clip(IosSharpMicroShape)
-                    .background(neu.primaryAccent)
-                )
-                Text(
-                  text = officerIfhrmsId.ifBlank { "TN MES" },
-                  fontFamily = JetBrainsMonoFontFamily,
-                  fontSize = 9.sp,
-                  fontWeight = FontWeight.ExtraBold,
-                  color = neu.primaryAccent,
-                  maxLines = 1,
-                  softWrap = false
-                )
-              }
-            }
-          }
-
-          // Quick Remaining Quota Bar (Inset Neumorphic 3-Well Row)
-          Row(
-            modifier = Modifier
-              .fillMaxWidth()
-              .height(androidx.compose.foundation.layout.IntrinsicSize.Min),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-          ) {
-            HeroStatPill(
-              label = "CL Left (${summary.year})",
-              value = "${formatDoubleDays(summary.clRemaining)} / 12",
-              sub = "${formatDoubleDays(summary.clTaken)} availed",
-              accent = Color(0xFF15803D),
-              progressFraction = (summary.clRemaining.toFloat() / 12f).coerceIn(0f, 1f),
-              modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight()
-            )
-            HeroStatPill(
-              label = "RH Left (${summary.year})",
-              value = "${summary.rhRemaining} / 3",
-              sub = "${summary.rhTaken} availed",
-              accent = Color(0xFF0284C7),
-              progressFraction = (summary.rhRemaining.toFloat() / 3f).coerceIn(0f, 1f),
-              modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight()
-            )
-            HeroStatPill(
-              label = "COL Paired",
-              value = "${summary.colTaken} / ${summary.inLieuWorked}",
-              sub = "In-Lieu Credits",
-              accent = Color(0xFFD97706),
-              progressFraction = if (summary.inLieuWorked > 0) {
-                (summary.colTaken.toFloat() / summary.inLieuWorked.toFloat()).coerceIn(0f, 1f)
-              } else {
-                1f
-              },
-              modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight()
-            )
-          }
-
-          // Compact Inline Service Year Pill Selector (2023 | 2024 | 2025 | 2026 | 2027)
-          IosSegmentedYearSelector(
-            years = TnHolidays2027Catalog.supportedServiceYears,
-            selectedYear = state.selectedYear,
-            onSelectYear = onSelectYear
-          )
-        }
-      }
+      NeumorphicGovernanceScoreHeroCard(
+        summary = summary,
+        colGhAudit = state.colGhAuditYear,
+        officerName = officerName,
+        officerRoleAndCollege = "$officerRoleAndDept • $officerCollege",
+        selectedYear = state.selectedYear,
+        onSelectYear = onSelectYear,
+        onClickPill = { activeSubTab = 1 }
+      )
     }
 
     // 2. 3-Way Enterprise Sub-Tab Switcher Immediately Above the Fold
@@ -334,7 +186,15 @@ fun OverviewTabScreen(
 
     when (activeSubTab) {
       0 -> {
-        // SUB-TAB 0: TODAY (Daily Command Deck, Quick Actions & Actionable Alerts Only)
+        // SUB-TAB 0: TODAY (6-Axis Hexagonal Fingerprint + Daily Command Deck, Quick Actions & Actionable Alerts)
+        item {
+          NeumorphicSixAxisFingerprintCard(
+            summary = summary,
+            colGhAudit = state.colGhAuditYear,
+            initiallyShowAllBreakdownBars = true
+          )
+        }
+
         item {
           SmartTodayCommandDeckCard(
             state = state,
@@ -378,7 +238,15 @@ fun OverviewTabScreen(
       }
 
       1 -> {
-        // SUB-TAB 1: QUOTAS & CHARTS (2x3 Quota Matrix, Radial Gauge, Analytics Charts & HOD WhatsApp Digest)
+        // SUB-TAB 1: QUOTAS & CHARTS (6-Axis Hexagonal Fingerprint + 2x3 Quota Matrix, Radial Gauge, Analytics Charts & HOD WhatsApp Digest)
+        item {
+          NeumorphicSixAxisFingerprintCard(
+            summary = summary,
+            colGhAudit = state.colGhAuditYear,
+            initiallyShowAllBreakdownBars = true
+          )
+        }
+
         item {
           Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
@@ -580,11 +448,11 @@ private fun HeroStatPill(
     modifier = modifier
       .neumorphicInset(
         shape = IosSharpButtonShape,
-        depth = 2.5.dp,
-        blurRadius = 5.dp,
+        depth = 3.2.dp,
+        blurRadius = 6.5.dp,
         accentTint = accent,
-        accentTintAlpha = 0.06f,
-        borderColor = accent.copy(alpha = 0.28f),
+        accentTintAlpha = 0.065f,
+        borderColor = accent.copy(alpha = 0.32f),
         neu = neu
       )
   ) {
@@ -596,7 +464,7 @@ private fun HeroStatPill(
         .fillMaxWidth()
         .height(2.dp)
         .clip(IosSharpMicroShape)
-        .background(accent.copy(alpha = 0.80f))
+        .background(accent.copy(alpha = 0.85f))
     )
 
     Column(
@@ -614,7 +482,7 @@ private fun HeroStatPill(
         ) {
           Text(
             text = label,
-            color = neu.textPrimary.copy(alpha = 0.82f),
+            color = neu.textPrimary.copy(alpha = 0.86f),
             fontSize = 9.5.sp,
             lineHeight = 11.5.sp,
             fontWeight = FontWeight.Bold,
@@ -624,13 +492,28 @@ private fun HeroStatPill(
             modifier = Modifier.weight(1f)
           )
           Spacer(modifier = Modifier.width(4.dp))
-          MiniCircularQuotaRing(
-            remainingFraction = progressFraction,
-            accentColor = accent,
-            trackColor = neu.darkShadow.copy(alpha = 0.35f),
-            size = 21.dp,
-            strokeWidth = 2.6.dp
-          )
+          Box(
+            modifier = Modifier
+              .size(25.dp)
+              .neumorphicExtruded(
+                shape = IosSharpMicroShape,
+                elevation = 2.dp,
+                blurRadius = 4.dp,
+                accentTint = accent,
+                accentTintAlpha = 0.10f,
+                borderAlpha = 0.40f,
+                neu = neu
+              ),
+            contentAlignment = Alignment.Center
+          ) {
+            MiniCircularQuotaRing(
+              remainingFraction = progressFraction,
+              accentColor = accent,
+              trackColor = neu.darkShadow.copy(alpha = 0.35f),
+              size = 18.dp,
+              strokeWidth = 2.4.dp
+            )
+          }
         }
         Text(
           text = value,
@@ -947,112 +830,111 @@ fun LedgerTabScreen(
           )
         }
 
-        // Horizontal Squircle Category Filter Chips matching Spreadsheet columns (Uniform 38.dp Height)
+        // Horizontal Stadium Category Filter Chips inside a Carved 3D Neumorphic Stadium Rail
         item {
-          Row(
+          Box(
             modifier = Modifier
               .fillMaxWidth()
-              .horizontalScroll(rememberScrollState())
-              .padding(vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-          ) {
-            val allSelected = state.selectedCategory == null
-            val scopeCount = if (searchAllYears) {
-              state.allRecords.size
-            } else {
-              state.allRecords.count { it.year == state.selectedYear }
-            }
-            Box(
-              modifier = Modifier
-                .defaultMinSize(minHeight = 38.dp)
-                .then(
-                  if (allSelected) {
-                    Modifier.neumorphicExtruded(
-                      shape = IosSharpButtonShape,
-                      elevation = 3.dp,
-                      blurRadius = 6.dp,
-                      surfaceColor = neu.primaryAccent,
-                      neu = neu
-                    )
-                  } else {
-                    Modifier.neumorphicExtruded(
-                      shape = IosSharpButtonShape,
-                      elevation = 2.dp,
-                      blurRadius = 4.dp,
-                      borderAlpha = 0.22f,
-                      neu = neu
-                    )
-                  }
-                )
-                .clickable { onSelectCategory(null) }
-                .testTag("filter_chip_all"),
-              contentAlignment = Alignment.Center
-            ) {
-              Text(
-                text = "All ($scopeCount)",
-                color = if (allSelected) Color.White else neu.textPrimary,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 13.sp,
-                maxLines = 1,
-                softWrap = false,
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+              .neumorphicInset(
+                shape = RoundedCornerShape(50),
+                depth = 4.dp,
+                blurRadius = 8.dp,
+                neu = neu
               )
-            }
-
-            val specialOnlyWhenUsed = setOf(
-              LeaveCategory.MATERNITY,
-              LeaveCategory.PATERNITY,
-              LeaveCategory.ADOPTION,
-              LeaveCategory.SCL,
-              LeaveCategory.UEL_PA
-            )
-            LeaveCategory.entries.forEach { cat ->
-              val count = if (searchAllYears) {
-                state.allRecords.count { it.category == cat }
+              .padding(horizontal = 5.dp, vertical = 5.dp)
+          ) {
+            Row(
+              modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+              horizontalArrangement = Arrangement.spacedBy(4.dp),
+              verticalAlignment = Alignment.CenterVertically
+            ) {
+              val allSelected = state.selectedCategory == null
+              val scopeCount = if (searchAllYears) {
+                state.allRecords.size
               } else {
-                state.allRecords.count { it.year == state.selectedYear && it.category == cat }
+                state.allRecords.count { it.year == state.selectedYear }
               }
-              val isSelected = state.selectedCategory == cat
-              if (cat in specialOnlyWhenUsed && count == 0 && !isSelected) return@forEach
-              val accent = cat.accentColor()
               Box(
                 modifier = Modifier
-                  .defaultMinSize(minHeight = 38.dp)
+                  .defaultMinSize(minHeight = 36.dp)
                   .then(
-                    if (isSelected) {
+                    if (allSelected) {
                       Modifier.neumorphicExtruded(
-                        shape = IosSharpButtonShape,
-                        elevation = 3.dp,
-                        blurRadius = 6.dp,
-                        surfaceColor = accent,
+                        shape = RoundedCornerShape(50),
+                        elevation = 3.5.dp,
+                        blurRadius = 7.dp,
+                        surfaceColor = neu.surfaceRaised,
                         neu = neu
                       )
                     } else {
-                      Modifier.neumorphicExtruded(
-                        shape = IosSharpButtonShape,
-                        elevation = 2.dp,
-                        blurRadius = 4.dp,
-                        accentTint = accent,
-                        accentTintAlpha = 0.05f,
-                        borderAlpha = 0.25f,
-                        neu = neu
-                      )
+                      Modifier.clip(RoundedCornerShape(50))
                     }
                   )
-                  .clickable { onSelectCategory(cat) }
-                  .testTag("filter_chip_${cat.code}"),
+                  .clickable { onSelectCategory(null) }
+                  .testTag("filter_chip_all"),
                 contentAlignment = Alignment.Center
               ) {
                 Text(
-                  text = "${cat.shortLabel} ($count)",
-                  color = if (isSelected) Color.White else accent,
-                  fontWeight = FontWeight.Bold,
-                  fontSize = 13.sp,
+                  text = "All ($scopeCount)",
+                  color = if (allSelected) neu.primaryAccent else neu.textSecondary,
+                  fontFamily = JetBrainsMonoFontFamily,
+                  fontWeight = if (allSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                  fontSize = 12.sp,
                   maxLines = 1,
                   softWrap = false,
                   modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
                 )
+              }
+
+              val specialOnlyWhenUsed = setOf(
+                LeaveCategory.MATERNITY,
+                LeaveCategory.PATERNITY,
+                LeaveCategory.ADOPTION,
+                LeaveCategory.SCL,
+                LeaveCategory.UEL_PA
+              )
+              LeaveCategory.entries.forEach { cat ->
+                val count = if (searchAllYears) {
+                  state.allRecords.count { it.category == cat }
+                } else {
+                  state.allRecords.count { it.year == state.selectedYear && it.category == cat }
+                }
+                val isSelected = state.selectedCategory == cat
+                if (cat in specialOnlyWhenUsed && count == 0 && !isSelected) return@forEach
+                val accent = cat.accentColor()
+                Box(
+                  modifier = Modifier
+                    .defaultMinSize(minHeight = 36.dp)
+                    .then(
+                      if (isSelected) {
+                        Modifier.neumorphicExtruded(
+                          shape = RoundedCornerShape(50),
+                          elevation = 3.5.dp,
+                          blurRadius = 7.dp,
+                          surfaceColor = neu.surfaceRaised,
+                          neu = neu
+                        )
+                      } else {
+                        Modifier.clip(RoundedCornerShape(50))
+                      }
+                    )
+                    .clickable { onSelectCategory(cat) }
+                    .testTag("filter_chip_${cat.code}"),
+                  contentAlignment = Alignment.Center
+                ) {
+                  Text(
+                    text = "${cat.shortLabel} ($count)",
+                    color = if (isSelected) accent else neu.textSecondary,
+                    fontFamily = JetBrainsMonoFontFamily,
+                    fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                  )
+                }
               }
             }
           }
@@ -2031,76 +1913,76 @@ private fun SmartBridgeCard(
 
       Spacer(modifier = Modifier.height(12.dp))
 
-      bridge.dayByDayBreakdown.forEach { step ->
-        val badgeColor = when (step.badgeType) {
-          "GH" -> BadgeGhLime
-          "RH" -> BadgeRhSlate
-          "WEEKEND" -> BadgeColCyan
-          else -> BadgeClGreen
-        }
-        val badgeTextColor = when {
-          step.badgeType == "GH" && !neu.isDark -> Color(0xFF4D7C0F)
-          step.badgeType == "RH" && neu.isDark -> Color(0xFF94A3B8)
-          else -> badgeColor
-        }
-        Box(
-          modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 3.dp)
-            .neumorphicInset(
-              shape = IosSharpButtonShape,
-              depth = 1.8.dp,
-              blurRadius = 3.5.dp,
-              neu = neu
-            )
-        ) {
-          Row(
-            modifier = Modifier
-              .fillMaxWidth()
-              .padding(horizontal = 10.dp, vertical = 7.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-          ) {
-            Box(
-              modifier = Modifier.neumorphicInset(
-                shape = IosSharpMicroShape,
-                depth = 1.5.dp,
-                blurRadius = 3.dp,
-                accentTint = badgeColor,
-                accentTintAlpha = 0.14f,
-                borderColor = badgeColor.copy(alpha = 0.35f),
-                neu = neu
-              )
-            ) {
-              Text(
-                text = step.badgeType.replace("_", " "),
-                fontFamily = JetBrainsMonoFontFamily,
-                fontSize = 9.5.sp,
-                fontWeight = FontWeight.ExtraBold,
-                color = badgeTextColor,
-                maxLines = 1,
-                softWrap = false,
-                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
-              )
+      // Unified Sculpted Itinerary Timeline Well (eliminates nested-box clutter)
+      Box(
+        modifier = Modifier
+          .fillMaxWidth()
+          .neumorphicInset(
+            shape = IosSharpWellShape,
+            depth = 2.2.dp,
+            blurRadius = 4.5.dp,
+            neu = neu
+          )
+          .padding(horizontal = 12.dp, vertical = 10.dp)
+      ) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          bridge.dayByDayBreakdown.forEachIndexed { idx, step ->
+            val badgeColor = when (step.badgeType) {
+              "GH" -> BadgeGhLime
+              "RH" -> BadgeRhSlate
+              "WEEKEND" -> BadgeColCyan
+              else -> BadgeClGreen
             }
-            Column(modifier = Modifier.weight(1f)) {
-              Text(
-                text = step.dayLabel,
-                fontFamily = JetBrainsMonoFontFamily,
-                fontSize = 11.5.sp,
-                fontWeight = FontWeight.Bold,
-                color = neu.textPrimary,
-                maxLines = 1,
-                softWrap = false
-              )
-              Text(
-                text = step.description,
-                style = MaterialTheme.typography.bodySmall,
-                fontSize = 11.sp,
-                color = neu.textSecondary,
-                maxLines = 1,
-                softWrap = false,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+              Box(
+                modifier = Modifier
+                  .width(68.dp)
+                  .clip(IosSharpMicroShape)
+                  .background(badgeColor)
+                  .padding(horizontal = 6.dp, vertical = 3.5.dp),
+                contentAlignment = Alignment.Center
+              ) {
+                Text(
+                  text = step.badgeType.replace("_", " "),
+                  fontFamily = JetBrainsMonoFontFamily,
+                  fontSize = 9.sp,
+                  fontWeight = FontWeight.ExtraBold,
+                  color = Color.White,
+                  maxLines = 1,
+                  softWrap = false
+                )
+              }
+              Column(modifier = Modifier.weight(1f)) {
+                Text(
+                  text = step.dayLabel,
+                  fontFamily = JetBrainsMonoFontFamily,
+                  fontSize = 11.5.sp,
+                  fontWeight = FontWeight.Bold,
+                  color = neu.textPrimary,
+                  maxLines = 1,
+                  softWrap = false
+                )
+                Text(
+                  text = step.description,
+                  style = MaterialTheme.typography.bodySmall,
+                  fontSize = 11.sp,
+                  color = neu.textSecondary,
+                  maxLines = 1,
+                  softWrap = false,
+                  overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                )
+              }
+            }
+            if (idx < bridge.dayByDayBreakdown.lastIndex) {
+              Box(
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .height(0.75.dp)
+                  .background(neu.hairlineDivider.copy(alpha = 0.35f))
               )
             }
           }

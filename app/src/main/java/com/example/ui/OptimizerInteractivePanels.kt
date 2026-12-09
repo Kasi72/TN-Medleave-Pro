@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -68,6 +69,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -817,127 +819,163 @@ fun BridgeVisualTimelineStrip(
   val neu = LocalNeumorphicColors.current
   if (dailyPlan.isEmpty()) return
 
-  Row(
+  val trayShape = RoundedCornerShape(16.dp)
+  val tileShape = RoundedCornerShape(11.dp)
+  val useEqualWidthGrid = dailyPlan.size <= 6
+
+  // Carved 3D Neumorphic Inset Tray housing all day pills with symmetric padding
+  Box(
     modifier = modifier
       .fillMaxWidth()
-      .horizontalScroll(rememberScrollState())
-      .padding(vertical = 2.dp),
-    horizontalArrangement = Arrangement.spacedBy(5.dp)
+      .neumorphicInset(
+        shape = trayShape,
+        depth = 2.6.dp,
+        blurRadius = 5.5.dp,
+        neu = neu
+      )
+      .padding(7.dp)
   ) {
-    dailyPlan.forEach { day ->
-      val upperType = day.creditType.uppercase(Locale.US)
-      val (blockColor, shortCode, isDebit) = when (upperType) {
-        "GH" -> Triple(BadgePlGold, "GH", false)
-        "WEEKEND" -> Triple(Color(0xFF64748B), "WK", false)
-        "COL" -> Triple(BadgeColCyan, if (day.isVirtualCredit) "+COL" else "COL", true)
-        "RH" -> Triple(Color(0xFF0D9488), "RH", true)
-        "HALF_CL" -> Triple(EmeraldOptimal, "½CL", true)
-        "EL" -> Triple(ElVioletAccent, "EL", true)
-        "CL" -> Triple(BadgeClGreen, "CL", true)
-        else -> Triple(BadgeElNeutral, upperType.take(3), true)
-      }
-
-      val dayShort = day.dayLabel.substringBefore(",").trim().take(3)
-      val dayNum = day.dateIso.takeLast(2).trimStart('0').ifEmpty { day.dayLabel.takeLast(2) }
-      val textAccent = if (upperType == "GH" && !neu.isDark) Color(0xFFB45309) else blockColor
-      val borderAccent = if (day.isPinned) HoldIndigoAccent else blockColor
-
-      Box(
-        modifier = Modifier
-          .width(48.dp)
-          .heightIn(min = 50.dp)
-          .then(
-            if (isDebit) {
-              Modifier.neumorphicInset(
-                shape = IosSharpMicroShape,
-                depth = 1.8.dp,
-                blurRadius = 3.5.dp,
-                accentTint = borderAccent,
-                accentTintAlpha = if (day.isPinned) 0.18f else 0.14f,
-                borderColor = borderAccent.copy(alpha = if (day.isPinned) 0.72f else 0.50f),
-                neu = neu
-              )
-            } else {
-              Modifier.neumorphicExtruded(
-                shape = IosSharpMicroShape,
-                elevation = 1.5.dp,
-                blurRadius = 3.dp,
-                accentTint = blockColor,
-                accentTintAlpha = 0.06f,
-                borderAlpha = 0.25f,
-                neu = neu
-              )
-            }
-          )
-          .then(
-            if (onDayClick != null) {
-              Modifier
-                .clickable { onDayClick(day) }
-                .testTag("timeline_day_pill_${day.dateIso}")
-            } else {
-              Modifier
-            }
-          )
-          .padding(horizontal = 3.dp, vertical = 5.dp)
-      ) {
-        if (day.isProtectedOpdDay) {
-          Box(
-            modifier = Modifier
-              .align(Alignment.TopEnd)
-              .size(5.dp)
-              .clip(CircleShape)
-              .background(StatusPendingOrange)
-          )
+    Row(
+      modifier = if (useEqualWidthGrid) {
+        Modifier.fillMaxWidth()
+      } else {
+        Modifier
+          .fillMaxWidth()
+          .horizontalScroll(rememberScrollState())
+      },
+      horizontalArrangement = Arrangement.spacedBy(6.dp),
+      verticalAlignment = Alignment.CenterVertically
+    ) {
+      dailyPlan.forEach { day ->
+        val upperType = day.creditType.uppercase(Locale.US)
+        val (blockColor, shortCode, isDebit) = when (upperType) {
+          "GH" -> Triple(BadgePlGold, "GH", false)
+          "WEEKEND" -> Triple(Color(0xFF64748B), "WK", false)
+          "COL" -> Triple(BadgeColCyan, if (day.isVirtualCredit) "+COL" else "COL", true)
+          "RH" -> Triple(Color(0xFF0D9488), "RH", true)
+          "HALF_CL" -> Triple(EmeraldOptimal, "½CL", true)
+          "EL" -> Triple(ElVioletAccent, "EL", true)
+          "CL" -> Triple(BadgeClGreen, "CL", true)
+          else -> Triple(BadgeElNeutral, upperType.take(3), true)
         }
-        if (day.isPinned) {
-          Box(
-            modifier = Modifier
-              .align(Alignment.TopStart)
-              .size(5.dp)
-              .clip(CircleShape)
-              .background(HoldIndigoAccent)
-          )
+
+        val dayShort = day.dayLabel.substringBefore(",").trim().take(3).uppercase(Locale.ENGLISH)
+        val dayNum = day.dateIso.takeLast(2).trimStart('0').ifEmpty { day.dayLabel.takeLast(2) }
+        val textAccent = if (upperType == "GH" && !neu.isDark) Color(0xFFB45309) else blockColor
+        val borderAccent = if (day.isPinned) HoldIndigoAccent else blockColor
+
+        val tileSizeModifier = if (useEqualWidthGrid) {
+          Modifier
+            .weight(1f)
+            .heightIn(min = 58.dp)
+        } else {
+          Modifier
+            .width(50.dp)
+            .heightIn(min = 58.dp)
         }
-        Column(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalAlignment = Alignment.CenterHorizontally,
-          verticalArrangement = Arrangement.spacedBy(2.dp)
+
+        Box(
+          modifier = tileSizeModifier
+            .then(
+              if (isDebit) {
+                Modifier.neumorphicExtruded(
+                  shape = tileShape,
+                  elevation = 2.2.dp,
+                  blurRadius = 4.2.dp,
+                  accentTint = borderAccent,
+                  accentTintAlpha = if (day.isPinned) 0.14f else 0.08f,
+                  borderAlpha = if (day.isPinned) 0.72f else 0.42f,
+                  neu = neu
+                )
+              } else {
+                Modifier.neumorphicExtruded(
+                  shape = tileShape,
+                  elevation = 1.6.dp,
+                  blurRadius = 3.2.dp,
+                  accentTint = blockColor,
+                  accentTintAlpha = 0.03f,
+                  borderAlpha = 0.22f,
+                  neu = neu
+                )
+              }
+            )
+            .then(
+              if (onDayClick != null) {
+                Modifier
+                  .clickable { onDayClick(day) }
+                  .testTag("timeline_day_pill_${day.dateIso}")
+              } else {
+                Modifier
+              }
+            )
+            .padding(horizontal = 4.dp, vertical = 6.dp),
+          contentAlignment = Alignment.Center
         ) {
-          Text(
-            text = dayShort,
-            fontSize = 8.5.sp,
-            lineHeight = 10.sp,
-            fontWeight = FontWeight.Bold,
-            color = neu.textSecondary,
-            maxLines = 1,
-            softWrap = false
-          )
-          Text(
-            text = dayNum,
-            fontFamily = JetBrainsMonoFontFamily,
-            fontSize = 11.sp,
-            lineHeight = 13.sp,
-            fontWeight = FontWeight.ExtraBold,
-            color = neu.textPrimary,
-            maxLines = 1,
-            softWrap = false
-          )
-          Box(
-            modifier = Modifier
-              .clip(IosSharpMicroShape)
-              .background(if (isDebit) blockColor else blockColor.copy(alpha = 0.18f))
-              .padding(horizontal = 3.5.dp, vertical = 1.dp)
+          if (day.isProtectedOpdDay) {
+            Box(
+              modifier = Modifier
+                .align(Alignment.TopEnd)
+                .size(5.dp)
+                .clip(CircleShape)
+                .background(StatusPendingOrange)
+            )
+          }
+          if (day.isPinned) {
+            Box(
+              modifier = Modifier
+                .align(Alignment.TopStart)
+                .size(5.dp)
+                .clip(CircleShape)
+                .background(HoldIndigoAccent)
+            )
+          }
+          Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(3.dp)
           ) {
             Text(
-              text = shortCode,
+              text = dayShort,
               fontFamily = JetBrainsMonoFontFamily,
-              fontSize = 7.5.sp,
-              lineHeight = 9.5.sp,
-              fontWeight = FontWeight.ExtraBold,
-              color = if (isDebit) Color.White else textAccent,
+              fontSize = 8.5.sp,
+              lineHeight = 10.sp,
+              fontWeight = FontWeight.Bold,
+              color = neu.textSecondary,
+              textAlign = TextAlign.Center,
               maxLines = 1,
               softWrap = false
             )
+            Text(
+              text = dayNum,
+              fontFamily = JetBrainsMonoFontFamily,
+              fontSize = 14.sp,
+              lineHeight = 16.sp,
+              fontWeight = FontWeight.ExtraBold,
+              color = neu.textPrimary,
+              textAlign = TextAlign.Center,
+              maxLines = 1,
+              softWrap = false
+            )
+            Box(
+              modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(6.dp))
+                .background(if (isDebit) blockColor else blockColor.copy(alpha = 0.16f))
+                .padding(horizontal = 3.dp, vertical = 2.dp),
+              contentAlignment = Alignment.Center
+            ) {
+              Text(
+                text = shortCode,
+                fontFamily = JetBrainsMonoFontFamily,
+                fontSize = 7.5.sp,
+                lineHeight = 9.5.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = if (isDebit) Color.White else textAccent,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                softWrap = false
+              )
+            }
           }
         }
       }

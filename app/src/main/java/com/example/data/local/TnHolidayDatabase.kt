@@ -34,14 +34,18 @@ data class TnHolidayEntity(
   )
 
   companion object {
+    fun canonicalId(dateIso: String, isRestrictedHoliday: Boolean): String {
+      val typePrefix = if (isRestrictedHoliday) "RH" else "GH"
+      return "${typePrefix}_$dateIso"
+    }
+
     fun fromDomainModel(
       item: TnHolidayItem,
       sourceOrigin: String = "TN Govt G.O. (Public Misc. Dept)",
       syncedAt: Long = System.currentTimeMillis()
     ): TnHolidayEntity {
-      val typePrefix = if (item.isRestrictedHoliday) "RH" else "GH"
       return TnHolidayEntity(
-        id = "${typePrefix}_${item.dateIso}_${item.nameEnglish.take(16).replace(" ", "_")}",
+        id = canonicalId(item.dateIso, item.isRestrictedHoliday),
         dateIso = item.dateIso,
         dayOfWeek = item.dayOfWeek,
         nameEnglish = item.nameEnglish,
@@ -51,6 +55,69 @@ data class TnHolidayEntity(
         sourceOrigin = sourceOrigin,
         syncedAtEpochMillis = syncedAt
       )
+    }
+
+    /**
+     * Merges two entries on the same (dateIso, isRestrictedHoliday) slot so Remote Config /
+     * generic API updates never overwrite authoritative bilingual TN G.O. seed names.
+     */
+    fun mergePreferRicher(existing: TnHolidayEntity, incoming: TnHolidayEntity): TnHolidayEntity {
+      val cleanExistingEn = stripGenericSuffix(existing.nameEnglish)
+      val cleanIncomingEn = stripGenericSuffix(incoming.nameEnglish)
+
+      val existingIsSeedOrOfficialGo = existing.sourceOrigin.contains("G.O.", ignoreCase = true) ||
+        existing.sourceOrigin.contains("Seed", ignoreCase = true) ||
+        existing.sourceOrigin.contains("TN RL List", ignoreCase = true)
+      val incomingIsExplicitOverride = incoming.sourceOrigin.contains("Override", ignoreCase = true) ||
+        incoming.sourceOrigin.contains("Custom", ignoreCase = true) ||
+        incoming.sourceOrigin.contains("Local", ignoreCase = true)
+
+      val bestEnglish = when {
+        incomingIsExplicitOverride && cleanIncomingEn.isNotBlank() -> incoming.nameEnglish
+        cleanExistingEn.equals(cleanIncomingEn, ignoreCase = true) -> {
+          // Prefer whichever has cleaner specific wording (e.g. without generic "(TN Govt Public Holiday)")
+          if (cleanExistingEn.length >= cleanIncomingEn.length) existing.nameEnglish else cleanIncomingEn
+        }
+        existingIsSeedOrOfficialGo && cleanExistingEn.contains("/") -> existing.nameEnglish
+        existingIsSeedOrOfficialGo && !cleanIncomingEn.contains("/") &&
+          !cleanIncomingEn.contains(cleanExistingEn, ignoreCase = true) &&
+          cleanExistingEn.length >= 4 -> existing.nameEnglish
+        cleanIncomingEn.length > cleanExistingEn.length + 4 && !incoming.nameEnglish.contains("(TN ") -> incoming.nameEnglish
+        else -> if (cleanExistingEn.isNotBlank()) existing.nameEnglish else incoming.nameEnglish
+      }
+
+      val existingHasTamil = existing.nameTamil.any { it in '\u0B80'..'\u0BFF' }
+      val incomingHasTamil = incoming.nameTamil.any { it in '\u0B80'..'\u0BFF' }
+      val bestTamil = when {
+        existingHasTamil && incomingHasTamil ->
+          if (existing.nameTamil.length >= incoming.nameTamil.length) existing.nameTamil else incoming.nameTamil
+        existingHasTamil -> existing.nameTamil
+        incomingHasTamil -> incoming.nameTamil
+        else -> incoming.nameTamil.ifBlank { existing.nameTamil }
+      }
+
+      val bestMonthTamil = existing.monthNameTamil.ifBlank { incoming.monthNameTamil }
+      val latestEpoch = maxOf(existing.syncedAtEpochMillis, incoming.syncedAtEpochMillis)
+      val preferredSource = if (incomingIsExplicitOverride) incoming.sourceOrigin else existing.sourceOrigin
+
+      return existing.copy(
+        id = canonicalId(existing.dateIso, existing.isRestrictedHoliday),
+        nameEnglish = bestEnglish,
+        nameTamil = bestTamil,
+        monthNameTamil = bestMonthTamil,
+        sourceOrigin = preferredSource,
+        syncedAtEpochMillis = latestEpoch
+      )
+    }
+
+    private fun stripGenericSuffix(raw: String): String {
+      return raw
+        .replace("(TN Govt Public Holiday)", "", ignoreCase = true)
+        .replace("(TN Restricted Holiday)", "", ignoreCase = true)
+        .replace("(Notified TN RH)", "", ignoreCase = true)
+        .replace("(RH)", "", ignoreCase = true)
+        .replace("(GH)", "", ignoreCase = true)
+        .trim()
     }
   }
 }
@@ -90,8 +157,8 @@ class TnHolidayDatabase private constructor(context: Context) {
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-      db.execSQL("DROP TABLE IF EXISTS $TABLE_NAME")
-      onCreate(db)
+      db.execSQL(CREATE_TABLE_SQL)
+      // Preserve existing rows and deduplicate legacy multi-ID entries in-place when upgrading
     }
   }
 
@@ -104,47 +171,105 @@ class TnHolidayDatabase private constructor(context: Context) {
     @Volatile
     private var initializedFromDisk = false
 
-    private fun readAllSortedSync(): List<TnHolidayEntity> {
-      synchronized(lock) {
-        val db = helper.readableDatabase
-        val result = mutableListOf<TnHolidayEntity>()
-        db.query(
-          TABLE_NAME,
-          arrayOf(
-            "id",
-            "dateIso",
-            "dayOfWeek",
-            "nameEnglish",
-            "nameTamil",
-            "isRestrictedHoliday",
-            "monthNameTamil",
-            "sourceOrigin",
-            "syncedAtEpochMillis"
-          ),
-          null,
-          null,
-          null,
-          null,
-          "dateIso ASC"
-        ).use { cursor ->
-          while (cursor.moveToNext()) {
-            result.add(
-              TnHolidayEntity(
-                id = cursor.getString(0),
-                dateIso = cursor.getString(1),
-                dayOfWeek = cursor.getString(2),
-                nameEnglish = cursor.getString(3),
-                nameTamil = cursor.getString(4),
-                isRestrictedHoliday = cursor.getInt(5) != 0,
-                monthNameTamil = cursor.getString(6),
-                sourceOrigin = cursor.getString(7),
-                syncedAtEpochMillis = cursor.getLong(8)
-              )
+    private fun readRawEntitiesFromDbSync(db: SQLiteDatabase): List<TnHolidayEntity> {
+      val result = mutableListOf<TnHolidayEntity>()
+      db.query(
+        TABLE_NAME,
+        arrayOf(
+          "id",
+          "dateIso",
+          "dayOfWeek",
+          "nameEnglish",
+          "nameTamil",
+          "isRestrictedHoliday",
+          "monthNameTamil",
+          "sourceOrigin",
+          "syncedAtEpochMillis"
+        ),
+        null,
+        null,
+        null,
+        null,
+        "dateIso ASC"
+      ).use { cursor ->
+        while (cursor.moveToNext()) {
+          result.add(
+            TnHolidayEntity(
+              id = cursor.getString(0),
+              dateIso = cursor.getString(1),
+              dayOfWeek = cursor.getString(2),
+              nameEnglish = cursor.getString(3),
+              nameTamil = cursor.getString(4),
+              isRestrictedHoliday = cursor.getInt(5) != 0,
+              monthNameTamil = cursor.getString(6),
+              sourceOrigin = cursor.getString(7),
+              syncedAtEpochMillis = cursor.getLong(8)
+            )
+          )
+        }
+      }
+      return result
+    }
+
+    /**
+     * Repairs legacy `tn_holidays` databases that stored multiple primary keys per date+type
+     * (e.g., `GH_2026-12-25_Christmas` + `GH_2026-12-25_Christmas_(TN_Go`) and removes known
+     * stale default-RC conflicting rows (`2026-11-09` RC bridge, `2027-01-14` Bhogi RH vs Pongal GH,
+     * `2027-01-17` duplicate Uzhavar Thirunal GH).
+     */
+    private fun deduplicateAndCanonicalizeTableIfNeededSync(db: SQLiteDatabase, rows: List<TnHolidayEntity>): List<TnHolidayEntity> {
+      val staleRcConflicts = rows.filter { row ->
+        (row.dateIso == "2026-11-09" && row.isRestrictedHoliday && row.nameEnglish.contains("Deepavali Non-bu", ignoreCase = true)) ||
+          (row.dateIso == "2027-01-14" && row.isRestrictedHoliday && row.nameEnglish.contains("Bhogi", ignoreCase = true)) ||
+          (row.dateIso == "2027-01-17" && !row.isRestrictedHoliday && row.nameEnglish.contains("Uzhavar Thirunal", ignoreCase = true))
+      }
+
+      val filteredRows = rows.filterNot { it in staleRcConflicts }
+      val grouped = linkedMapOf<String, TnHolidayEntity>()
+      var needsRewrite = staleRcConflicts.isNotEmpty()
+
+      filteredRows.forEach { entity ->
+        val canonId = TnHolidayEntity.canonicalId(entity.dateIso, entity.isRestrictedHoliday)
+        if (entity.id != canonId) {
+          needsRewrite = true
+        }
+        val current = grouped[canonId]
+        grouped[canonId] = if (current == null) {
+          entity.copy(id = canonId)
+        } else {
+          needsRewrite = true
+          TnHolidayEntity.mergePreferRicher(current, entity).copy(id = canonId)
+        }
+      }
+
+      val cleanList = grouped.values.sortedBy { it.dateIso }
+      if (needsRewrite && !db.isReadOnly) {
+        db.beginTransaction()
+        try {
+          db.delete(TABLE_NAME, null, null)
+          cleanList.forEach { item ->
+            db.insertWithOnConflict(
+              TABLE_NAME,
+              null,
+              item.toContentValues(),
+              SQLiteDatabase.CONFLICT_REPLACE
             )
           }
+          db.setTransactionSuccessful()
+        } finally {
+          db.endTransaction()
         }
+      }
+      return cleanList
+    }
+
+    private fun readAllSortedSync(): List<TnHolidayEntity> {
+      synchronized(lock) {
+        val db = helper.writableDatabase
+        val raw = readRawEntitiesFromDbSync(db)
+        val clean = deduplicateAndCanonicalizeTableIfNeededSync(db, raw)
         initializedFromDisk = true
-        return result
+        return clean
       }
     }
 
@@ -178,13 +303,26 @@ class TnHolidayDatabase private constructor(context: Context) {
       if (items.isEmpty()) return@withContext
       synchronized(lock) {
         val db = helper.writableDatabase
+        val existingById = deduplicateAndCanonicalizeTableIfNeededSync(db, readRawEntitiesFromDbSync(db))
+          .associateBy { it.id }
+          .toMutableMap()
+
         db.beginTransaction()
         try {
-          items.forEach { item ->
+          items.forEach { rawItem ->
+            val canonId = TnHolidayEntity.canonicalId(rawItem.dateIso, rawItem.isRestrictedHoliday)
+            val canonicalIncoming = rawItem.copy(id = canonId)
+            val prev = existingById[canonId]
+            val merged = if (prev != null) {
+              TnHolidayEntity.mergePreferRicher(prev, canonicalIncoming)
+            } else {
+              canonicalIncoming
+            }
+            existingById[canonId] = merged
             db.insertWithOnConflict(
               TABLE_NAME,
               null,
-              item.toContentValues(),
+              merged.toContentValues(),
               SQLiteDatabase.CONFLICT_REPLACE
             )
           }
@@ -198,17 +336,7 @@ class TnHolidayDatabase private constructor(context: Context) {
     }
 
     override suspend fun upsertSingleHoliday(item: TnHolidayEntity) = withContext(Dispatchers.IO) {
-      synchronized(lock) {
-        val db = helper.writableDatabase
-        db.insertWithOnConflict(
-          TABLE_NAME,
-          null,
-          item.toContentValues(),
-          SQLiteDatabase.CONFLICT_REPLACE
-        )
-      }
-      refreshStateSync()
-      Unit
+      upsertHolidays(listOf(item))
     }
 
     override suspend fun deleteHolidayById(id: String) = withContext(Dispatchers.IO) {
@@ -235,7 +363,7 @@ class TnHolidayDatabase private constructor(context: Context) {
 
   companion object {
     private const val DB_NAME = "tn_medleave_holidays.db"
-    private const val DB_VERSION = 1
+    private const val DB_VERSION = 2
     private const val TABLE_NAME = "tn_holidays"
 
     private const val CREATE_TABLE_SQL = """
@@ -270,8 +398,8 @@ class LocalHolidayRepository(private val dao: TnHolidayDao) {
   val domainHolidaysFlow: Flow<Pair<List<TnHolidayItem>, List<TnHolidayItem>>> =
     dao.observeAllHolidays().map { entities ->
       syncEntitiesIntoInMemoryKnowledgeBase(entities)
-      val gh = entities.filter { !it.isRestrictedHoliday }.map { it.toDomainModel() }
-      val rh = entities.filter { it.isRestrictedHoliday }.map { it.toDomainModel() }
+      val gh = entities.filter { !it.isRestrictedHoliday }.distinctBy { it.dateIso }.map { it.toDomainModel() }
+      val rh = entities.filter { it.isRestrictedHoliday }.distinctBy { it.dateIso }.map { it.toDomainModel() }
       Pair(gh, rh)
     }
 
@@ -357,14 +485,26 @@ class LocalHolidayRepository(private val dao: TnHolidayDao) {
 
   private fun syncEntitiesIntoInMemoryKnowledgeBase(all: List<TnHolidayEntity>) {
     if (all.isNotEmpty()) {
-      val gh2026 = all.filter { !it.isRestrictedHoliday && it.dateIso.startsWith("2026-") }.map { it.toDomainModel() }
-      val rh2026 = all.filter { it.isRestrictedHoliday && it.dateIso.startsWith("2026-") }.map { it.toDomainModel() }
+      val gh2026 = all
+        .filter { !it.isRestrictedHoliday && it.dateIso.startsWith("2026-") }
+        .distinctBy { it.dateIso }
+        .map { it.toDomainModel() }
+      val rh2026 = all
+        .filter { it.isRestrictedHoliday && it.dateIso.startsWith("2026-") }
+        .distinctBy { it.dateIso }
+        .map { it.toDomainModel() }
       if (gh2026.isNotEmpty() || rh2026.isNotEmpty()) {
         InitialLeaveSeedData.updateLiveHolidayCache(ghList = gh2026, rhList = rh2026)
       }
 
-      val gh2027Plus = all.filter { !it.isRestrictedHoliday && !it.dateIso.startsWith("2026-") }.map { it.toDomainModel() }
-      val rh2027Plus = all.filter { it.isRestrictedHoliday && !it.dateIso.startsWith("2026-") }.map { it.toDomainModel() }
+      val gh2027Plus = all
+        .filter { !it.isRestrictedHoliday && it.dateIso >= "2027-01-01" }
+        .distinctBy { it.dateIso }
+        .map { it.toDomainModel() }
+      val rh2027Plus = all
+        .filter { it.isRestrictedHoliday && it.dateIso >= "2027-01-01" }
+        .distinctBy { it.dateIso }
+        .map { it.toDomainModel() }
       if (gh2027Plus.isNotEmpty() || rh2027Plus.isNotEmpty()) {
         com.example.domain.TnHolidays2027Catalog.updateLiveHolidayCache2027(
           ghList2027Plus = gh2027Plus,

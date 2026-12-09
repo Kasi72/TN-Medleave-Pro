@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -29,6 +30,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmark
@@ -65,11 +67,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -95,10 +99,15 @@ import com.example.ui.theme.LocalFunctionalActionColors
 import com.example.ui.theme.LocalNeumorphicColors
 import com.example.ui.theme.StatusAlertRed
 import com.example.ui.theme.StatusPendingOrange
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
 import java.util.Locale
 
 private val ElVioletBadge = Color(0xFF7C3AED)
 private val HoldIndigoBadge = Color(0xFF6366F1)
+private val RhTealBadge = Color(0xFF0D9488)
+private val WeekendSlateBadge = Color(0xFF64748B)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -1203,6 +1212,68 @@ private fun copyRecommendationToClipboard(
   Toast.makeText(context, "Copied optimal leave plan to clipboard", Toast.LENGTH_SHORT).show()
 }
 
+private data class ParsedExactApplyRow(
+  val dateBadge: String,
+  val dowBadge: String,
+  val creditPill: String,
+  val creditAccent: Color,
+  val reasonText: String
+)
+
+private val ShortDayMonthFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("dd MMM", Locale.ENGLISH)
+
+private fun parseApplyDateEntry(
+  rawLine: String,
+  fallbackAccent: Color
+): ParsedExactApplyRow {
+  val trimmed = rawLine.trim()
+  val cleanIso = trimmed.take(10)
+  val parsedDate = if (cleanIso.length == 10 && cleanIso[4] == '-' && cleanIso[7] == '-') {
+    runCatching { LocalDate.parse(cleanIso) }.getOrNull()
+  } else {
+    null
+  }
+
+  val dateBadge = parsedDate?.format(ShortDayMonthFmt)?.uppercase(Locale.ENGLISH)
+    ?: trimmed.substringBefore("—").trim().take(6).uppercase(Locale.ENGLISH)
+  val dowBadge = parsedDate?.dayOfWeek?.getDisplayName(TextStyle.SHORT, Locale.ENGLISH)?.uppercase(Locale.ENGLISH)
+    ?: ""
+
+  val remainder = if (parsedDate != null) {
+    trimmed.drop(10).trimStart(' ', '—', '-', ':')
+  } else {
+    trimmed.substringAfter("—", trimmed).trim()
+  }
+
+  // Expected pattern: "Apply 1 RH (Arudhra Darisanam / Christmas Eve)" or "Apply 0.5 CL (FN Half-Day Bridge)"
+  val applyRegex = Regex("""^(?:Apply\s+)?([0-9]+(?:\.[0-9]+)?\s*(?:HALF_CL|CL|RH|COL|EL))(?:\s*\((.*)\))?$""", RegexOption.IGNORE_CASE)
+  val match = applyRegex.find(remainder)
+
+  val rawCredit = match?.groupValues?.getOrNull(1)?.trim()?.uppercase(Locale.ENGLISH)
+  val creditPill = when {
+    rawCredit == null -> "LEAVE"
+    rawCredit.contains("HALF_CL") -> "0.5 CL"
+    else -> rawCredit.replace(Regex("\\s+"), " ")
+  }
+  val creditAccent = when {
+    creditPill.contains("EL") -> ElVioletBadge
+    creditPill.contains("COL") -> BadgeColCyan
+    creditPill.contains("RH") -> RhTealBadge
+    creditPill.contains("CL") -> BadgeClGreen
+    else -> fallbackAccent
+  }
+  val reason = match?.groupValues?.getOrNull(2)?.trim()?.takeIf { it.isNotEmpty() }
+    ?: remainder.ifBlank { "Official leave application date" }
+
+  return ParsedExactApplyRow(
+    dateBadge = dateBadge,
+    dowBadge = dowBadge,
+    creditPill = creditPill,
+    creditAccent = creditAccent,
+    reasonText = reason
+  )
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AiRecommendationItemCard(
@@ -1231,21 +1302,22 @@ private fun AiRecommendationItemCard(
   val badgeColor = when (primaryTag) {
     "EL" -> ElVioletBadge
     "COL" -> BadgeColCyan
-    "RH" -> BadgeRhSlate
+    "RH" -> RhTealBadge
     else -> BadgeClGreen
   }
-  val pillTextAccent = if (primaryTag == "RH" && neu.isDark) Color(0xFF94A3B8) else badgeColor
+  val pillTextAccent = badgeColor
+  val cardShape = RoundedCornerShape(22.dp)
 
   Box(
     modifier = Modifier
       .fillMaxWidth()
       .neumorphicExtruded(
-        shape = IosSharpCardShape,
-        elevation = if (isSelectedForPortfolio) 5.5.dp else 4.dp,
-        blurRadius = 8.dp,
+        shape = cardShape,
+        elevation = if (isSelectedForPortfolio) 6.dp else 4.5.dp,
+        blurRadius = 10.dp,
         accentTint = if (isSelectedForPortfolio) EmeraldOptimal else badgeColor,
-        accentTintAlpha = if (isSelectedForPortfolio) 0.06f else 0.03f,
-        borderAlpha = if (isSelectedForPortfolio) 0.55f else 0.32f,
+        accentTintAlpha = if (isSelectedForPortfolio) 0.05f else 0.02f,
+        borderAlpha = if (isSelectedForPortfolio) 0.50f else 0.28f,
         neu = neu
       )
       .clickable { expanded = !expanded }
@@ -1254,19 +1326,21 @@ private fun AiRecommendationItemCard(
     Column(
       modifier = Modifier
         .fillMaxWidth()
-        .padding(14.dp),
-      verticalArrangement = Arrangement.spacedBy(8.dp)
+        .padding(horizontal = 16.dp, vertical = 14.dp),
+      verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-      // Top Row: Rank + Title + ROI Multiplier Badge
+      // 1. Aligned Single-Line Header Meta Bar (Rank Orb + Full Date Window + Soft ROI Pill)
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.Top
+        verticalAlignment = Alignment.CenterVertically
       ) {
         Row(
           verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(10.dp),
-          modifier = Modifier.weight(1f)
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          modifier = Modifier
+            .weight(1f)
+            .padding(end = 8.dp)
         ) {
           Box(
             modifier = Modifier
@@ -1274,7 +1348,7 @@ private fun AiRecommendationItemCard(
               .neumorphicExtruded(
                 shape = CircleShape,
                 elevation = 2.5.dp,
-                blurRadius = 4.dp,
+                blurRadius = 4.5.dp,
                 surfaceColor = badgeColor,
                 neu = neu
               ),
@@ -1282,21 +1356,29 @@ private fun AiRecommendationItemCard(
           ) {
             Text(
               text = "#$rank",
-              style = MaterialTheme.typography.labelSmall,
+              fontFamily = JetBrainsMonoFontFamily,
+              fontSize = 11.sp,
               fontWeight = FontWeight.ExtraBold,
-              color = Color.White
+              color = Color.White,
+              maxLines = 1,
+              softWrap = false
             )
           }
-          Column(modifier = Modifier.weight(1f)) {
-            Text(
-              text = rec.title,
-              style = MaterialTheme.typography.titleSmall,
-              fontWeight = FontWeight.ExtraBold,
-              color = neu.textPrimary
-            )
+
+          Box(
+            modifier = Modifier
+              .weight(1f, fill = false)
+              .neumorphicInset(
+                shape = RoundedCornerShape(9.dp),
+                depth = 1.6.dp,
+                blurRadius = 3.2.dp,
+                neu = neu
+              )
+              .padding(horizontal = 9.dp, vertical = 5.dp)
+          ) {
             Row(
               verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(4.dp)
+              horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
               Icon(
                 imageVector = Icons.Default.CalendarMonth,
@@ -1306,11 +1388,11 @@ private fun AiRecommendationItemCard(
               )
               Text(
                 text = ClinicalDateFormatter.formatRangeFriendly(rec.startDateIso, rec.endDateIso),
-                style = MaterialTheme.typography.labelSmall.copy(
-                  fontFamily = JetBrainsMonoFontFamily
-                ),
-                fontWeight = FontWeight.SemiBold,
-                color = neu.textSecondary,
+                fontFamily = JetBrainsMonoFontFamily,
+                fontSize = 10.5.sp,
+                lineHeight = 13.sp,
+                fontWeight = FontWeight.Bold,
+                color = neu.textPrimary,
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis
@@ -1319,86 +1401,288 @@ private fun AiRecommendationItemCard(
           }
         }
 
-        // Efficiency & Days Off Badges
-        Column(
-          horizontalAlignment = Alignment.End,
-          verticalArrangement = Arrangement.spacedBy(4.dp),
-          modifier = Modifier.padding(start = 8.dp)
+        // Paper-Critic-style soft tinted ROI badge
+        val softRoiBg = if (neu.isDark) Color(0xFF17362B) else Color(0xFFCBE6D8)
+        val softRoiText = if (neu.isDark) Color(0xFF6EE7B7) else Color(0xFF1E7E57)
+        Box(
+          modifier = Modifier
+            .clip(RoundedCornerShape(9.dp))
+            .background(softRoiBg)
+            .padding(horizontal = 9.dp, vertical = 5.dp),
+          contentAlignment = Alignment.Center
         ) {
-          Box(
-            modifier = Modifier.neumorphicInset(
-              shape = IosSharpBadgeShape,
-              depth = 1.5.dp,
-              blurRadius = 3.dp,
-              accentTint = EmeraldOptimal,
-              accentTintAlpha = 0.14f,
-              borderColor = EmeraldOptimal.copy(alpha = 0.45f),
+          Text(
+            text = "${rec.totalDaysOff}D • ${rec.efficiencyMultiplier}X",
+            fontFamily = JetBrainsMonoFontFamily,
+            fontSize = 10.5.sp,
+            lineHeight = 13.sp,
+            fontWeight = FontWeight.ExtraBold,
+            color = softRoiText,
+            maxLines = 1,
+            softWrap = false
+          )
+        }
+      }
+
+      // 2. Full-Width Card Title + Status Rule Tags (Zero left gutter!)
+      Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(7.dp)
+      ) {
+        Text(
+          text = rec.title,
+          style = MaterialTheme.typography.titleMedium.copy(
+            fontSize = 16.sp,
+            lineHeight = 21.sp
+          ),
+          fontWeight = FontWeight.ExtraBold,
+          color = neu.textPrimary,
+          modifier = Modifier.fillMaxWidth()
+        )
+
+        val hasStatusTags = isHeldOnCalendar ||
+          rec.expiryUrgencyTag.isNotBlank() ||
+          rec.isElBridge ||
+          rec.isHalfDayBridge ||
+          rec.usesVirtualCol ||
+          rec.pinnedDatesUsed.isNotEmpty() ||
+          rec.hasOpdConflict ||
+          rec.opdImpactNote.isNotBlank()
+
+        if (hasStatusTags) {
+          FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+          ) {
+            if (isHeldOnCalendar) {
+              IntelligenceStatusTag(label = "HELD", accent = HoldIndigoBadge)
+            }
+            if (rec.expiryUrgencyTag.isNotBlank()) {
+              IntelligenceStatusTag(label = rec.expiryUrgencyTag, accent = StatusAlertRed)
+            }
+            if (rec.isElBridge) {
+              IntelligenceStatusTag(label = "RULE-8 EL", accent = ElVioletBadge)
+            }
+            if (rec.isHalfDayBridge) {
+              IntelligenceStatusTag(label = "0.5 CL HALF-DAY", accent = EmeraldOptimal)
+            }
+            if (rec.usesVirtualCol) {
+              IntelligenceStatusTag(label = "VIRTUAL +1 COL", accent = BadgeColCyan)
+            }
+            if (rec.pinnedDatesUsed.isNotEmpty()) {
+              IntelligenceStatusTag(label = "${rec.pinnedDatesUsed.size} PINNED", accent = HoldIndigoBadge)
+            }
+            if (rec.hasOpdConflict) {
+              IntelligenceStatusTag(label = "OPD OVERLAP", accent = StatusPendingOrange)
+            } else if (rec.opdImpactNote.isNotBlank()) {
+              IntelligenceStatusTag(label = "OPD-SAFE", accent = EmeraldOptimal)
+            }
+          }
+        }
+      }
+
+      // 3. 3-Column Carved Recessed Metric Strip (Paper Critic Signature Neumorphic Score Pills)
+      Row(
+        modifier = Modifier
+          .fillMaxWidth()
+          .height(IntrinsicSize.Min),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+      ) {
+        BridgeRecessedMetricPill(
+          label = "TOTAL BREAK",
+          value = "${rec.totalDaysOff} Days",
+          valueColor = EmeraldOptimal,
+          modifier = Modifier
+            .weight(1f)
+            .fillMaxHeight()
+        )
+        BridgeRecessedMetricPill(
+          label = "CREDITS USED",
+          value = "${formatCreditCount(rec.leaveCreditsUsed)} Cr",
+          valueColor = pillTextAccent,
+          modifier = Modifier
+            .weight(1f)
+            .fillMaxHeight()
+        )
+        BridgeRecessedMetricPill(
+          label = "FREE BONUS",
+          value = if (rec.freeDaysUnlocked > 0) "+${rec.freeDaysUnlocked} Free" else "0 Free",
+          valueColor = neu.primaryAccent,
+          modifier = Modifier
+            .weight(1f)
+            .fillMaxHeight()
+        )
+      }
+
+      // 4. Sculpted Full-Width Day-by-Day Visual Timeline Strip (tap any day pill to Pin/Block/Work Duty)
+      BridgeVisualTimelineStrip(
+        dailyPlan = rec.dailyPlan,
+        onDayClick = { dayPlan -> onSteerDate(dayPlan.dateIso) }
+      )
+
+      // 5. Aligned EXACT DATES TO APPLY Carved Ledger Well
+      if (rec.exactDatesToApply.isNotEmpty()) {
+        val parsedApplyRows = remember(rec.id, rec.exactDatesToApply) {
+          rec.exactDatesToApply.map { parseApplyDateEntry(it, pillTextAccent) }
+        }
+        Box(
+          modifier = Modifier
+            .fillMaxWidth()
+            .neumorphicInset(
+              shape = RoundedCornerShape(16.dp),
+              depth = 2.6.dp,
+              blurRadius = 5.5.dp,
+              accentTint = badgeColor,
+              accentTintAlpha = 0.04f,
+              borderColor = badgeColor.copy(alpha = 0.24f),
               neu = neu
             )
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+        ) {
+          Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
           ) {
-            Text(
-              text = "${rec.totalDaysOff}d Off • ${rec.efficiencyMultiplier}x",
-              modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-              style = MaterialTheme.typography.labelSmall,
-              fontWeight = FontWeight.ExtraBold,
-              color = EmeraldOptimal,
-              maxLines = 1,
-              softWrap = false
-            )
-          }
-          Row(
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically
-          ) {
-            Box(
-              modifier = Modifier.neumorphicInset(
-                shape = IosSharpBadgeShape,
-                depth = 1.5.dp,
-                blurRadius = 3.dp,
-                accentTint = badgeColor,
-                accentTintAlpha = 0.12f,
-                borderColor = badgeColor.copy(alpha = 0.30f),
-                neu = neu
-              )
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically
             ) {
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+              ) {
+                Icon(
+                  imageVector = Icons.Default.DateRange,
+                  contentDescription = null,
+                  tint = pillTextAccent,
+                  modifier = Modifier.size(14.dp)
+                )
+                Text(
+                  text = "EXACT DATES TO APPLY",
+                  fontFamily = JetBrainsMonoFontFamily,
+                  fontSize = 10.sp,
+                  letterSpacing = 0.45.sp,
+                  fontWeight = FontWeight.ExtraBold,
+                  color = pillTextAccent
+                )
+              }
               Text(
-                text = "Use ${formatCreditCount(rec.leaveCreditsUsed)} Cr",
-                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                style = MaterialTheme.typography.labelSmall,
+                text = "${rec.exactDatesToApply.size} ${if (rec.exactDatesToApply.size == 1) "DATE" else "DATES"}",
+                fontFamily = JetBrainsMonoFontFamily,
+                fontSize = 9.5.sp,
                 fontWeight = FontWeight.Bold,
-                color = pillTextAccent,
-                maxLines = 1,
-                softWrap = false
+                color = neu.textSecondary
               )
             }
-            if (rec.freeDaysUnlocked > 0) {
-              Box(
-                modifier = Modifier.neumorphicInset(
-                  shape = IosSharpBadgeShape,
-                  depth = 1.5.dp,
-                  blurRadius = 3.dp,
-                  accentTint = MaterialTheme.colorScheme.tertiary,
-                  accentTintAlpha = 0.12f,
-                  borderColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.28f),
-                  neu = neu
-                )
+
+            HorizontalDivider(color = neu.hairlineDivider)
+
+            parsedApplyRows.forEachIndexed { idx, item ->
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
               ) {
+                // Aligned Fixed-Width Date Pill (e.g. "24 DEC" / "THU")
+                Box(
+                  modifier = Modifier
+                    .width(54.dp)
+                    .neumorphicExtruded(
+                      shape = RoundedCornerShape(8.dp),
+                      elevation = 1.6.dp,
+                      blurRadius = 3.dp,
+                      borderAlpha = 0.22f,
+                      neu = neu
+                    )
+                    .padding(horizontal = 4.dp, vertical = 4.dp),
+                  contentAlignment = Alignment.Center
+                ) {
+                  Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                      text = item.dateBadge,
+                      fontFamily = JetBrainsMonoFontFamily,
+                      fontSize = 9.5.sp,
+                      lineHeight = 11.sp,
+                      fontWeight = FontWeight.ExtraBold,
+                      color = neu.textPrimary,
+                      maxLines = 1,
+                      softWrap = false
+                    )
+                    if (item.dowBadge.isNotEmpty()) {
+                      Text(
+                        text = item.dowBadge,
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontSize = 8.sp,
+                        lineHeight = 9.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = neu.textSecondary,
+                        maxLines = 1,
+                        softWrap = false
+                      )
+                    }
+                  }
+                }
+
+                // Aligned Fixed-Width Leave Credit Pill (e.g. "1 RH", "1 CL", "1 COL")
+                Box(
+                  modifier = Modifier
+                    .width(50.dp)
+                    .clip(RoundedCornerShape(7.dp))
+                    .background(item.creditAccent.copy(alpha = if (neu.isDark) 0.24f else 0.14f))
+                    .padding(horizontal = 4.dp, vertical = 5.dp),
+                  contentAlignment = Alignment.Center
+                ) {
+                  Text(
+                    text = item.creditPill,
+                    fontFamily = JetBrainsMonoFontFamily,
+                    fontSize = 9.5.sp,
+                    lineHeight = 11.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = item.creditAccent,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    softWrap = false
+                  )
+                }
+
+                // Cleanly Aligned Reason Description
                 Text(
-                  text = "+${rec.freeDaysUnlocked} Free",
-                  modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                  style = MaterialTheme.typography.labelSmall,
-                  fontWeight = FontWeight.Bold,
-                  color = MaterialTheme.colorScheme.tertiary,
-                  maxLines = 1,
-                  softWrap = false
+                  text = item.reasonText,
+                  style = MaterialTheme.typography.bodySmall.copy(
+                    fontSize = 11.5.sp,
+                    lineHeight = 15.sp
+                  ),
+                  fontWeight = FontWeight.SemiBold,
+                  color = neu.textPrimary,
+                  maxLines = 2,
+                  overflow = TextOverflow.Ellipsis,
+                  modifier = Modifier.weight(1f)
                 )
+              }
+
+              if (idx < parsedApplyRows.lastIndex) {
+                HorizontalDivider(color = neu.hairlineDivider.copy(alpha = 0.65f))
               }
             }
           }
         }
       }
 
-      // Intelligence Badges Row (Portfolio toggle + Share Table + Expiry Urgency + Rule-8 EL + 0.5 CL + OPD + Hold)
+      // 6. Concise Strategic Rationale
+      Text(
+        text = rec.whyOptimalForHod,
+        style = MaterialTheme.typography.bodySmall.copy(
+          fontSize = 12.sp,
+          lineHeight = 17.sp
+        ),
+        color = neu.textSecondary,
+        maxLines = if (expanded) 6 else 2,
+        overflow = TextOverflow.Ellipsis
+      )
+
+      // 7. Aligned 50/50 Primary Utility Action Row (+ Portfolio | Share Table)
       var showRecTableDialog by remember { mutableStateOf(false) }
       val recShareTable = remember(rec) {
         com.example.domain.OptimizerTableShareEngine.fromAiRecommendation(rec)
@@ -1410,212 +1694,107 @@ private fun AiRecommendationItemCard(
         )
       }
 
-      FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+      val actions = LocalFunctionalActionColors.current
+      Row(
+        modifier = Modifier
+          .fillMaxWidth()
+          .height(IntrinsicSize.Min),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
       ) {
-        // Portfolio Select Toggle Chip
         Box(
           modifier = Modifier
+            .weight(1f)
+            .fillMaxHeight()
+            .defaultMinSize(minHeight = 38.dp)
             .then(
               if (isSelectedForPortfolio) {
-                Modifier.neumorphicExtruded(
-                  shape = IosSharpBadgeShape,
-                  elevation = 2.dp,
-                  blurRadius = 4.dp,
-                  surfaceColor = LocalFunctionalActionColors.current.verifyApprove,
+                Modifier.neumorphicInset(
+                  shape = RoundedCornerShape(11.dp),
+                  depth = 2.2.dp,
+                  blurRadius = 4.5.dp,
+                  accentTint = actions.verifyApprove,
+                  accentTintAlpha = 0.16f,
+                  borderColor = actions.verifyApprove.copy(alpha = 0.55f),
                   neu = neu
                 )
               } else {
-                Modifier.neumorphicInset(
-                  shape = IosSharpBadgeShape,
-                  depth = 1.5.dp,
-                  blurRadius = 3.dp,
+                Modifier.neumorphicExtruded(
+                  shape = RoundedCornerShape(11.dp),
+                  elevation = 2.dp,
+                  blurRadius = 4.dp,
                   accentTint = neu.primaryAccent,
-                  accentTintAlpha = 0.08f,
-                  borderColor = neu.primaryAccent.copy(alpha = 0.30f),
+                  accentTintAlpha = 0.04f,
+                  borderAlpha = 0.26f,
                   neu = neu
                 )
               }
             )
             .clickable { onTogglePortfolioSelection() }
-            .padding(horizontal = 8.dp, vertical = 4.dp)
-            .testTag("portfolio_select_chip_$rank")
+            .padding(horizontal = 10.dp, vertical = 8.dp)
+            .testTag("portfolio_select_chip_$rank"),
+          contentAlignment = Alignment.Center
         ) {
           Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
           ) {
             Icon(
               imageVector = Icons.Default.Layers,
               contentDescription = null,
-              tint = if (isSelectedForPortfolio) Color.White else neu.primaryAccent,
-              modifier = Modifier.size(12.dp)
+              tint = if (isSelectedForPortfolio) actions.verifyApprove else neu.primaryAccent,
+              modifier = Modifier.size(14.dp)
             )
             Text(
-              text = if (isSelectedForPortfolio) "✓ In Portfolio" else "+ Portfolio",
-              fontSize = 10.sp,
+              text = if (isSelectedForPortfolio) "In Portfolio ✓" else "+ Portfolio",
+              fontSize = 11.5.sp,
               fontWeight = FontWeight.ExtraBold,
-              color = if (isSelectedForPortfolio) Color.White else neu.primaryAccent,
+              color = if (isSelectedForPortfolio) actions.verifyApprove else neu.primaryAccent,
               maxLines = 1,
               softWrap = false
             )
           }
         }
 
-        // Always-Visible Share Table (WhatsApp / PDF) Chip
-        val shareAccent = LocalFunctionalActionColors.current.shareHandover
         Box(
           modifier = Modifier
+            .weight(1f)
+            .fillMaxHeight()
+            .defaultMinSize(minHeight = 38.dp)
             .neumorphicExtruded(
-              shape = IosSharpBadgeShape,
-              elevation = 1.8.dp,
-              blurRadius = 3.5.dp,
-              surfaceColor = shareAccent,
+              shape = RoundedCornerShape(11.dp),
+              elevation = 2.dp,
+              blurRadius = 4.dp,
+              accentTint = actions.shareHandover,
+              accentTintAlpha = 0.06f,
+              borderAlpha = 0.30f,
               neu = neu
             )
             .clickable { showRecTableDialog = true }
-            .padding(horizontal = 8.dp, vertical = 4.dp)
-            .testTag("ai_rec_header_share_table_chip_$rank")
+            .padding(horizontal = 10.dp, vertical = 8.dp)
+            .testTag("ai_rec_header_share_table_chip_$rank"),
+          contentAlignment = Alignment.Center
         ) {
           Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
           ) {
             Icon(
               imageVector = Icons.Default.Share,
               contentDescription = "Share as WhatsApp or PDF Table",
-              tint = Color.White,
-              modifier = Modifier.size(12.dp)
+              tint = actions.shareHandover,
+              modifier = Modifier.size(14.dp)
             )
             Text(
               text = "Share Table",
-              fontSize = 10.sp,
+              fontSize = 11.5.sp,
               fontWeight = FontWeight.ExtraBold,
-              color = Color.White,
+              color = actions.shareHandover,
               maxLines = 1,
               softWrap = false
             )
           }
         }
-
-        if (isHeldOnCalendar) {
-          IntelligenceStatusTag(label = "HELD ON CALENDAR", accent = HoldIndigoBadge)
-        }
-        if (rec.expiryUrgencyTag.isNotBlank()) {
-          IntelligenceStatusTag(label = rec.expiryUrgencyTag, accent = StatusAlertRed)
-        }
-        if (rec.isElBridge) {
-          IntelligenceStatusTag(label = "RULE-8 EL PREFIX/SUFFIX", accent = ElVioletBadge)
-        }
-        if (rec.isHalfDayBridge) {
-          IntelligenceStatusTag(label = "0.5 CL HALF-DAY", accent = EmeraldOptimal)
-        }
-        if (rec.usesVirtualCol) {
-          IntelligenceStatusTag(label = "VIRTUAL +1 COL", accent = BadgeColCyan)
-        }
-        if (rec.pinnedDatesUsed.isNotEmpty()) {
-          IntelligenceStatusTag(label = "${rec.pinnedDatesUsed.size} PINNED", accent = HoldIndigoBadge)
-        }
-        if (rec.hasOpdConflict) {
-          IntelligenceStatusTag(label = "OPD OVERLAP", accent = StatusPendingOrange)
-        } else if (rec.opdImpactNote.isNotBlank()) {
-          IntelligenceStatusTag(label = "OPD-SAFE", accent = EmeraldOptimal)
-        }
       }
-
-      // Visual Color-Coded Timeline Strip (tap any day pill to Pin/Block/Mark Work Duty)
-      BridgeVisualTimelineStrip(
-        dailyPlan = rec.dailyPlan,
-        onDayClick = { dayPlan -> onSteerDate(dayPlan.dateIso) }
-      )
-
-      // Always-Visible Callout: EXACT DATES TO APPLY FOR LEAVE
-      if (rec.exactDatesToApply.isNotEmpty()) {
-        Box(
-          modifier = Modifier
-            .fillMaxWidth()
-            .neumorphicInset(
-              shape = IosSharpWellShape,
-              depth = 2.dp,
-              blurRadius = 4.dp,
-              accentTint = badgeColor,
-              accentTintAlpha = 0.08f,
-              borderColor = badgeColor.copy(alpha = 0.30f),
-              neu = neu
-            )
-        ) {
-          Column(
-            modifier = Modifier
-              .fillMaxWidth()
-              .padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-          ) {
-            Row(
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-              Icon(
-                imageVector = Icons.Default.DateRange,
-                contentDescription = null,
-                tint = pillTextAccent,
-                modifier = Modifier.size(14.dp)
-              )
-              Text(
-                text = "EXACT DATES TO APPLY (${rec.exactDatesToApply.size} ${if (rec.exactDatesToApply.size == 1) "DATE" else "DATES"}):",
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.ExtraBold,
-                color = pillTextAccent
-              )
-            }
-            FlowRow(
-              horizontalArrangement = Arrangement.spacedBy(6.dp),
-              verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-              rec.exactDatesToApply.forEach { applyDateChip ->
-                val cleanIso = applyDateChip.trim().take(10)
-                val displayChip = if (cleanIso.length == 10 && cleanIso[4] == '-' && cleanIso[7] == '-') {
-                  val suffix = applyDateChip.trim().drop(10).trim()
-                  val friendly = ClinicalDateFormatter.formatFriendlyWithDay(cleanIso)
-                  if (suffix.isNotEmpty()) "$friendly $suffix" else friendly
-                } else {
-                  applyDateChip
-                }
-                Box(
-                  modifier = Modifier.neumorphicExtruded(
-                    shape = IosSharpBadgeShape,
-                    elevation = 1.5.dp,
-                    blurRadius = 3.dp,
-                    accentTint = badgeColor,
-                    accentTintAlpha = 0.04f,
-                    borderAlpha = 0.35f,
-                    neu = neu
-                  )
-                ) {
-                  Text(
-                    text = displayChip,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                    style = MaterialTheme.typography.labelSmall.copy(
-                      fontFamily = JetBrainsMonoFontFamily
-                    ),
-                    fontWeight = FontWeight.ExtraBold,
-                    color = neu.textPrimary
-                  )
-                }
-              }
-            }
-          }
-        }
-      }
-
-      // Strategic rationale snippet
-      Text(
-        text = rec.whyOptimalForHod,
-        style = MaterialTheme.typography.bodySmall,
-        color = neu.textSecondary,
-        maxLines = if (expanded) 6 else 2,
-        overflow = TextOverflow.Ellipsis
-      )
 
       AnimatedVisibility(
         visible = expanded,
@@ -1624,54 +1803,109 @@ private fun AiRecommendationItemCard(
       ) {
         Column(
           modifier = Modifier.fillMaxWidth(),
-          verticalArrangement = Arrangement.spacedBy(8.dp)
+          verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
           HorizontalDivider(color = neu.hairlineDivider)
 
-          // Day-by-Day Chronological Schedule Pills
+          // Aligned Day-by-Day Timetable inside Carved Inset Well
           Text(
             text = "FULL SCHEDULE BREAKDOWN (${rec.totalDaysOff} CONSECUTIVE DAYS OFF)",
-            style = MaterialTheme.typography.labelSmall,
+            fontFamily = JetBrainsMonoFontFamily,
+            fontSize = 10.sp,
+            letterSpacing = 0.4.sp,
             fontWeight = FontWeight.ExtraBold,
             color = neu.primaryAccent
           )
 
-          FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+          Box(
+            modifier = Modifier
+              .fillMaxWidth()
+              .neumorphicInset(
+                shape = RoundedCornerShape(14.dp),
+                depth = 2.4.dp,
+                blurRadius = 5.dp,
+                neu = neu
+              )
+              .padding(horizontal = 10.dp, vertical = 8.dp)
           ) {
-            rec.dailyPlan.forEach { dayStep ->
-              val isLeaveAction = dayStep.creditType.uppercase(Locale.US) in setOf("CL", "HALF_CL", "RH", "COL", "EL")
-              Box(
-                modifier = if (isLeaveAction) {
-                  Modifier.neumorphicInset(
-                    shape = IosSharpBadgeShape,
-                    depth = 1.5.dp,
-                    blurRadius = 3.dp,
-                    accentTint = badgeColor,
-                    accentTintAlpha = 0.12f,
-                    borderColor = badgeColor.copy(alpha = 0.42f),
-                    neu = neu
+            Column(
+              modifier = Modifier.fillMaxWidth(),
+              verticalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+              rec.dailyPlan.forEachIndexed { idx, dayStep ->
+                val upperType = dayStep.creditType.uppercase(Locale.US)
+                val isLeaveAction = upperType in setOf("CL", "HALF_CL", "RH", "COL", "EL")
+                val (stepColor, stepShort) = when (upperType) {
+                  "GH" -> BadgeClGreen.copy(red = 0.72f, green = 0.45f, blue = 0.04f) to "GH"
+                  "WEEKEND" -> WeekendSlateBadge to "WK"
+                  "COL" -> BadgeColCyan to if (dayStep.isVirtualCredit) "+COL" else "COL"
+                  "RH" -> RhTealBadge to "RH"
+                  "HALF_CL" -> EmeraldOptimal to "½CL"
+                  "EL" -> ElVioletBadge to "EL"
+                  else -> BadgeClGreen to "CL"
+                }
+
+                val friendlyDate = ClinicalDateFormatter.formatFriendlyDate(dayStep.dateIso).take(6) // "24 Dec"
+                val dow = ClinicalDateFormatter.dayOfWeekShort(dayStep.dateIso) ?: dayStep.dayLabel.take(3).uppercase(Locale.ENGLISH)
+
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                  // Col 1: Fixed Date + Day ("24 Dec • THU")
+                  Text(
+                    text = "$friendlyDate $dow",
+                    fontFamily = JetBrainsMonoFontFamily,
+                    fontSize = 10.sp,
+                    fontWeight = if (isLeaveAction) FontWeight.ExtraBold else FontWeight.SemiBold,
+                    color = if (isLeaveAction) neu.textPrimary else neu.textSecondary,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.width(66.dp)
                   )
-                } else {
-                  Modifier.neumorphicExtruded(
-                    shape = IosSharpBadgeShape,
-                    elevation = 1.5.dp,
-                    blurRadius = 3.dp,
-                    borderAlpha = 0.20f,
-                    neu = neu
+
+                  // Col 2: Fixed Compact Type Pill
+                  Box(
+                    modifier = Modifier
+                      .width(42.dp)
+                      .clip(RoundedCornerShape(6.dp))
+                      .background(
+                        if (isLeaveAction) stepColor.copy(alpha = if (neu.isDark) 0.28f else 0.16f)
+                        else neu.darkShadow.copy(alpha = if (neu.isDark) 0.28f else 0.12f)
+                      )
+                      .padding(horizontal = 4.dp, vertical = 3.dp),
+                    contentAlignment = Alignment.Center
+                  ) {
+                    Text(
+                      text = stepShort,
+                      fontFamily = JetBrainsMonoFontFamily,
+                      fontSize = 8.5.sp,
+                      fontWeight = FontWeight.ExtraBold,
+                      color = if (isLeaveAction) stepColor else neu.textSecondary,
+                      maxLines = 1,
+                      softWrap = false
+                    )
+                  }
+
+                  // Col 3: Clean Description
+                  Text(
+                    text = dayStep.description,
+                    style = MaterialTheme.typography.bodySmall.copy(
+                      fontSize = 11.sp,
+                      lineHeight = 14.5.sp
+                    ),
+                    fontWeight = if (isLeaveAction) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (isLeaveAction) neu.textPrimary else neu.textSecondary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                   )
                 }
-              ) {
-                Text(
-                  text = "${dayStep.dayLabel}: ${dayStep.description}",
-                  modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                  style = MaterialTheme.typography.labelSmall.copy(
-                    fontFamily = JetBrainsMonoFontFamily
-                  ),
-                  fontWeight = if (isLeaveAction) FontWeight.Bold else FontWeight.Medium,
-                  color = if (isLeaveAction) pillTextAccent else neu.textPrimary
-                )
+
+                if (idx < rec.dailyPlan.lastIndex) {
+                  HorizontalDivider(color = neu.hairlineDivider.copy(alpha = 0.6f))
+                }
               }
             }
           }
@@ -1681,7 +1915,7 @@ private fun AiRecommendationItemCard(
             modifier = Modifier
               .fillMaxWidth()
               .neumorphicInset(
-                shape = IosSharpWellShape,
+                shape = RoundedCornerShape(14.dp),
                 depth = 2.dp,
                 blurRadius = 4.dp,
                 neu = neu
@@ -1690,8 +1924,8 @@ private fun AiRecommendationItemCard(
             Column(
               modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-              verticalArrangement = Arrangement.spacedBy(4.dp)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+              verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
               Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -1804,12 +2038,12 @@ private fun AiRecommendationItemCard(
               modifier = Modifier
                 .weight(1f)
                 .testTag("apply_ai_rec_btn_$rank"),
-              shape = IosSharpButtonShape,
+              shape = RoundedCornerShape(12.dp),
               colors = ButtonDefaults.buttonColors(
                 containerColor = actionsRow.createPrimary,
                 contentColor = Color.White
               ),
-              contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+              contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
             ) {
               Icon(
                 imageVector = Icons.Default.CheckCircle,
@@ -1831,9 +2065,9 @@ private fun AiRecommendationItemCard(
 
             Box(
               modifier = Modifier
-                .size(40.dp)
+                .size(42.dp)
                 .neumorphicExtruded(
-                  shape = IosSharpMicroShape,
+                  shape = RoundedCornerShape(12.dp),
                   elevation = 2.dp,
                   blurRadius = 4.dp,
                   borderAlpha = 0.22f,
@@ -1863,25 +2097,81 @@ private fun AiRecommendationItemCard(
         }
       }
 
-      // Expand/Collapse indicator row
+      // Expand/Collapse Footer Row
+      HorizontalDivider(color = neu.hairlineDivider.copy(alpha = 0.7f))
       Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.End,
+        horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
       ) {
         Text(
-          text = if (expanded) "Hide breakdown & actions" else "Inspect schedule, Hold, Simulate or HOD Letter",
+          text = if (expanded) "Hide schedule breakdown & actions" else "Inspect schedule, Hold, Simulate or HOD Letter",
           style = MaterialTheme.typography.labelSmall,
-          color = MaterialTheme.colorScheme.primary,
-          fontWeight = FontWeight.SemiBold
+          color = neu.primaryAccent,
+          fontWeight = FontWeight.SemiBold,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+          modifier = Modifier.weight(1f)
         )
         Icon(
           imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
           contentDescription = null,
-          tint = MaterialTheme.colorScheme.primary,
+          tint = neu.primaryAccent,
           modifier = Modifier.size(16.dp)
         )
       }
+    }
+  }
+}
+
+@Composable
+private fun BridgeRecessedMetricPill(
+  label: String,
+  value: String,
+  valueColor: Color,
+  modifier: Modifier = Modifier
+) {
+  val neu = LocalNeumorphicColors.current
+  Box(
+    modifier = modifier
+      .defaultMinSize(minHeight = 52.dp)
+      .neumorphicInset(
+        shape = RoundedCornerShape(14.dp),
+        depth = 3.2.dp,
+        blurRadius = 6.5.dp,
+        neu = neu
+      )
+      .padding(horizontal = 8.dp, vertical = 8.dp),
+    contentAlignment = Alignment.Center
+  ) {
+    Column(
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+      Text(
+        text = label,
+        fontFamily = JetBrainsMonoFontFamily,
+        fontSize = 8.sp,
+        lineHeight = 10.sp,
+        letterSpacing = 0.3.sp,
+        fontWeight = FontWeight.Bold,
+        color = neu.textSecondary,
+        textAlign = TextAlign.Center,
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis
+      )
+      Text(
+        text = value,
+        fontFamily = JetBrainsMonoFontFamily,
+        fontSize = 13.5.sp,
+        lineHeight = 16.5.sp,
+        fontWeight = FontWeight.ExtraBold,
+        color = valueColor,
+        textAlign = TextAlign.Center,
+        maxLines = 1,
+        softWrap = false
+      )
     }
   }
 }
@@ -1893,21 +2183,18 @@ private fun IntelligenceStatusTag(
 ) {
   val neu = LocalNeumorphicColors.current
   Box(
-    modifier = Modifier.neumorphicInset(
-      shape = IosSharpBadgeShape,
-      depth = 1.5.dp,
-      blurRadius = 3.dp,
-      accentTint = accent,
-      accentTintAlpha = 0.14f,
-      borderColor = accent.copy(alpha = 0.42f),
-      neu = neu
-    )
+    modifier = Modifier
+      .clip(RoundedCornerShape(7.dp))
+      .background(accent.copy(alpha = if (neu.isDark) 0.22f else 0.12f))
+      .padding(horizontal = 8.dp, vertical = 4.dp),
+    contentAlignment = Alignment.Center
   ) {
     Text(
       text = label,
-      modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.5.dp),
       fontFamily = JetBrainsMonoFontFamily,
-      fontSize = 9.5.sp,
+      fontSize = 9.sp,
+      lineHeight = 11.sp,
+      letterSpacing = 0.25.sp,
       fontWeight = FontWeight.ExtraBold,
       color = accent,
       maxLines = 1,
@@ -1928,10 +2215,11 @@ private fun TacticalCardActionChip(
   val neu = LocalNeumorphicColors.current
   Box(
     modifier = modifier
+      .defaultMinSize(minHeight = 38.dp)
       .then(
         if (isActive) {
           Modifier.neumorphicInset(
-            shape = IosSharpButtonShape,
+            shape = RoundedCornerShape(11.dp),
             depth = 2.dp,
             blurRadius = 4.dp,
             accentTint = accent,
@@ -1941,7 +2229,7 @@ private fun TacticalCardActionChip(
           )
         } else {
           Modifier.neumorphicExtruded(
-            shape = IosSharpButtonShape,
+            shape = RoundedCornerShape(11.dp),
             elevation = 2.dp,
             blurRadius = 4.dp,
             accentTint = accent,
@@ -1952,7 +2240,7 @@ private fun TacticalCardActionChip(
         }
       )
       .clickable { onClick() }
-      .padding(horizontal = 8.dp, vertical = 9.dp),
+      .padding(horizontal = 8.dp, vertical = 8.dp),
     contentAlignment = Alignment.Center
   ) {
     Row(
@@ -1989,29 +2277,30 @@ private fun LiveCreditInputPill(
   val safeAccent = if (accent == BadgeRhSlate && neu.isDark) Color(0xFF94A3B8) else accent
   Box(
     modifier = modifier.neumorphicInset(
-      shape = IosSharpButtonShape,
-      depth = 2.dp,
-      blurRadius = 4.dp,
+      shape = RoundedCornerShape(13.dp),
+      depth = 2.6.dp,
+      blurRadius = 5.dp,
       accentTint = accent,
-      accentTintAlpha = 0.08f,
-      borderColor = accent.copy(alpha = 0.28f),
+      accentTintAlpha = 0.06f,
+      borderColor = accent.copy(alpha = 0.24f),
       neu = neu
     )
   ) {
     Column(
       modifier = Modifier
         .fillMaxHeight()
-        .padding(horizontal = 8.dp, vertical = 7.dp),
+        .padding(horizontal = 8.dp, vertical = 8.dp),
       horizontalAlignment = Alignment.CenterHorizontally,
       verticalArrangement = Arrangement.Center
     ) {
       Text(
         text = label,
-        style = MaterialTheme.typography.labelSmall.copy(
-          fontSize = 10.sp,
-          lineHeight = 12.sp
-        ),
+        fontFamily = JetBrainsMonoFontFamily,
+        fontSize = 8.5.sp,
+        lineHeight = 11.sp,
+        fontWeight = FontWeight.Bold,
         color = neu.textSecondary,
+        textAlign = TextAlign.Center,
         maxLines = 1,
         softWrap = false,
         overflow = TextOverflow.Ellipsis
@@ -2019,13 +2308,12 @@ private fun LiveCreditInputPill(
       Spacer(modifier = Modifier.height(2.dp))
       Text(
         text = value,
-        style = MaterialTheme.typography.labelMedium.copy(
-          fontFamily = JetBrainsMonoFontFamily,
-          fontSize = 11.sp,
-          lineHeight = 14.sp
-        ),
+        fontFamily = JetBrainsMonoFontFamily,
+        fontSize = 11.5.sp,
+        lineHeight = 14.sp,
         fontWeight = FontWeight.ExtraBold,
         color = safeAccent,
+        textAlign = TextAlign.Center,
         maxLines = 1,
         softWrap = false,
         overflow = TextOverflow.Ellipsis

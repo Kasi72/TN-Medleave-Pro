@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
@@ -31,10 +32,13 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.EventNote
 import androidx.compose.material.icons.filled.FactCheck
 import androidx.compose.material.icons.filled.Fingerprint
+import androidx.compose.material.icons.filled.LocalHospital
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Restore
@@ -385,24 +389,36 @@ fun MainFeatureHost(
           modifier = Modifier
             .neumorphicExtruded(
               shape = IosSharpButtonShape,
-              elevation = 6.dp,
-              blurRadius = 12.dp,
-              surfaceColor = actions.createPrimary,
+              elevation = 5.5.dp,
+              blurRadius = 11.dp,
+              accentTint = actions.createPrimary,
+              accentTintAlpha = 0.08f,
               showBorder = true,
-              borderAlpha = 0.45f,
+              borderAlpha = 0.48f,
               neu = neu
             )
             .clickable { showAddDialog = true }
+            .padding(4.dp)
             .testTag("fab_add_leave")
         ) {
           Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp),
+            modifier = Modifier
+              .neumorphicExtruded(
+                shape = IosSharpBadgeShape,
+                elevation = 2.5.dp,
+                blurRadius = 5.dp,
+                surfaceColor = actions.createPrimary,
+                showBorder = true,
+                borderAlpha = 0.55f,
+                neu = neu
+              )
+              .padding(horizontal = 13.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
           ) {
             Box(
               modifier = Modifier
-                .size(22.dp)
+                .size(20.dp)
                 .clip(IosSharpMicroShape)
                 .background(Color.White.copy(alpha = 0.22f)),
               contentAlignment = Alignment.Center
@@ -411,7 +427,7 @@ fun MainFeatureHost(
                 imageVector = Icons.Default.Add,
                 contentDescription = "Log Leave",
                 tint = Color.White,
-                modifier = Modifier.size(15.dp)
+                modifier = Modifier.size(14.dp)
               )
             }
             Text(
@@ -419,7 +435,8 @@ fun MainFeatureHost(
               color = Color.White,
               fontWeight = FontWeight.ExtraBold,
               letterSpacing = (-0.2).sp,
-              fontSize = 13.5.sp,
+              fontSize = 12.5.sp,
+              lineHeight = 15.sp,
               maxLines = 1,
               softWrap = false
             )
@@ -851,23 +868,22 @@ private fun IosExecutiveTopBar(
     val collegeShort = com.example.ui.HodProfileSettingsStore.getCollege(context)
       .substringBefore(",")
       .uppercase()
-    val desigShort = com.example.ui.HodProfileSettingsStore.getDesignation(context)
-      .uppercase()
-    "$collegeShort • $desigShort"
+    if (collegeShort.length > 18) collegeShort.take(18) + "…" else collegeShort
   }
   val title = if (isSettingsOpen) {
-    "Enterprise Settings & Sync"
+    "Settings & Sync"
   } else when (currentTab) {
-    0 -> "Executive Leave Desk"
-    1 -> "2023–2027 Leave Ledger"
-    2 -> "COL ↔ GH Worked Ledger"
-    3 -> "Smart Bridge Optimizer"
-    4 -> "iOS Leave & Holiday Calendar"
-    else -> "Gemini Leave Advisor"
+    0 -> "Executive Desk"
+    1 -> "Leave Ledger"
+    2 -> "COL ↔ GH Audit"
+    3 -> "Bridge Planner"
+    4 -> "Leave Calendar"
+    else -> "Gemini Advisor"
   }
 
   val neu = LocalNeumorphicColors.current
   val actions = LocalFunctionalActionColors.current
+  val stadiumPillShape = RoundedCornerShape(50)
 
   Column(
     modifier = Modifier
@@ -875,278 +891,226 @@ private fun IosExecutiveTopBar(
       .background(neu.baseBg)
       .statusBarsPadding()
   ) {
-    // Top Status & 1-Tap Neumorphic Theme Cycle Strip
+    // Authentic ui-neumorphism Executive Header Row (Circular 3D Emblem Orb + Title + Stadium Status Pills + Circular Theme/Settings Orbs)
     Row(
       modifier = Modifier
         .fillMaxWidth()
-        .padding(start = 14.dp, end = 14.dp, top = 7.dp, bottom = 3.dp),
+        .padding(horizontal = 14.dp, vertical = 10.dp),
       horizontalArrangement = Arrangement.SpaceBetween,
       verticalAlignment = Alignment.CenterVertically
     ) {
-      // Left: Inset Neumorphic Live Sync Status Capsule
-      Box(
-        modifier = Modifier
-          .height(24.dp)
-          .neumorphicInset(
-            shape = IosSharpBadgeShape,
-            depth = 2.dp,
-            blurRadius = 4.dp,
-            accentTint = EmeraldOptimal,
-            accentTintAlpha = 0.08f,
-            borderColor = EmeraldOptimal.copy(alpha = 0.28f),
-            neu = neu
-          )
-          .clickable { onOpenNotifications() }
+      // Left: Circular 3D Extruded Emblem Orb + Title & Green LED Monospace Status
+      Row(
+        modifier = Modifier.weight(1f),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
       ) {
-        Row(
+        Box(
           modifier = Modifier
-            .padding(horizontal = 10.dp)
-            .align(Alignment.CenterStart),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(6.dp)
+            .size(44.dp)
+            .neumorphicExtruded(
+              shape = CircleShape,
+              elevation = 4.5.dp,
+              blurRadius = 9.dp,
+              neu = neu
+            )
+            .clickable { onOpenBiometricLock() },
+          contentAlignment = Alignment.Center
         ) {
-          Box(
-            modifier = Modifier
-              .size(6.dp)
-              .clip(IosSharpMicroShape)
-              .background(EmeraldOptimal)
+          Icon(
+            imageVector = Icons.Default.LocalHospital,
+            contentDescription = "TN MedLeave Pro Emblem",
+            tint = neu.primaryAccent,
+            modifier = Modifier.size(20.dp)
           )
+        }
+
+        Column(modifier = Modifier.weight(1f)) {
           Text(
-            text = "IFHRMS LIVE • TN FR VERIFIED",
+            text = title,
+            style = MaterialTheme.typography.headlineMedium,
+            fontSize = 17.sp,
+            lineHeight = 20.sp,
+            letterSpacing = (-0.4).sp,
+            fontWeight = FontWeight.ExtraBold,
             color = neu.textPrimary,
-            fontSize = 8.5.sp,
-            lineHeight = 10.sp,
-            fontWeight = FontWeight.ExtraBold,
-            letterSpacing = 0.35.sp,
-            maxLines = 1,
-            softWrap = false
-          )
-        }
-      }
-
-      // Right: Extruded 1-Tap Neumorphic Theme Mode Cycle Pill (Sky White / Cloud White / Dark Sky)
-      Box(
-        modifier = Modifier
-          .height(24.dp)
-          .neumorphicExtruded(
-            shape = IosSharpBadgeShape,
-            elevation = 2.5.dp,
-            blurRadius = 5.dp,
-            accentTint = neu.primaryAccent,
-            accentTintAlpha = 0.08f,
-            borderAlpha = 0.36f,
-            neu = neu
-          )
-          .clickable {
-            val nextMode = when (activeThemeMode) {
-              AppThemeMode.SKY_WHITE -> AppThemeMode.WHITE_CLINICAL
-              AppThemeMode.WHITE_CLINICAL -> AppThemeMode.DARK_OBSIDIAN
-              AppThemeMode.DARK_OBSIDIAN -> AppThemeMode.SKY_WHITE
-            }
-            AppThemeController.setThemeMode(context, nextMode)
-          }
-          .testTag("top_bar_quick_theme_pill")
-      ) {
-        Row(
-          modifier = Modifier
-            .padding(horizontal = 10.dp)
-            .align(Alignment.Center),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
-          Box(
-            modifier = Modifier
-              .size(6.dp)
-              .clip(IosSharpMicroShape)
-              .background(neu.primaryAccent)
-          )
-          Text(
-            text = "${activeThemeMode.shortBadge} ⟳",
-            color = neu.primaryAccent,
-            fontSize = 8.5.sp,
-            lineHeight = 10.sp,
-            fontWeight = FontWeight.ExtraBold,
-            letterSpacing = 0.3.sp,
-            maxLines = 1,
-            softWrap = false
-          )
-        }
-      }
-    }
-
-    // Main Title + Inset Trough with Extruded Tactile Action Buttons
-    Row(
-      modifier = Modifier
-        .fillMaxWidth()
-        .padding(horizontal = 14.dp, vertical = 7.dp),
-      horizontalArrangement = Arrangement.SpaceBetween,
-      verticalAlignment = Alignment.CenterVertically
-    ) {
-      Column(modifier = Modifier.weight(1f)) {
-        Row(
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
-          Box(
-            modifier = Modifier
-              .size(5.dp)
-              .clip(IosSharpMicroShape)
-              .background(neu.primaryAccent)
-          )
-          Text(
-            text = officerHeaderSubtitle,
-            style = MaterialTheme.typography.labelMedium,
-            color = neu.primaryAccent,
-            fontSize = 9.sp,
-            lineHeight = 11.sp,
-            letterSpacing = 0.25.sp,
-            fontWeight = FontWeight.Bold,
             maxLines = 1,
             softWrap = false,
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
           )
+          Spacer(modifier = Modifier.height(2.dp))
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+          ) {
+            Box(
+              modifier = Modifier
+                .size(6.dp)
+                .clip(CircleShape)
+                .background(EmeraldOptimal)
+            )
+            Text(
+              text = "IFHRMS • $officerHeaderSubtitle",
+              fontFamily = com.example.ui.theme.JetBrainsMonoFontFamily,
+              color = neu.textSecondary,
+              fontSize = 9.sp,
+              lineHeight = 11.sp,
+              letterSpacing = 0.4.sp,
+              fontWeight = FontWeight.ExtraBold,
+              maxLines = 1,
+              softWrap = false,
+              overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+            )
+          }
         }
-        Spacer(modifier = Modifier.height(1.dp))
-        Text(
-          text = title,
-          style = MaterialTheme.typography.headlineMedium,
-          fontSize = 17.5.sp,
-          lineHeight = 21.sp,
-          letterSpacing = (-0.45).sp,
-          fontWeight = FontWeight.ExtraBold,
-          color = neu.textPrimary,
-          maxLines = 1,
-          softWrap = false,
-          overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-        )
       }
 
-      Spacer(modifier = Modifier.width(8.dp))
+      Spacer(modifier = Modifier.width(6.dp))
 
-      // Unified Inset Neumorphic Control Dock containing Extruded Action Buttons
-      Box(
-        modifier = Modifier
-          .neumorphicInset(
-            shape = IosSharpWellShape,
-            depth = 2.5.dp,
-            blurRadius = 5.dp,
-            neu = neu
-          )
+      // Right: Extruded 3D Stadium Pills (PDF + SYNCED) + Circular Extruded 3D Orbs (Theme + Settings)
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(7.dp)
       ) {
-        Row(
-          modifier = Modifier.padding(horizontal = 5.dp, vertical = 4.dp),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(6.dp)
+        // 1. Extruded 3D Stadium Pill: PDF Report
+        Box(
+          modifier = Modifier
+            .height(30.dp)
+            .neumorphicExtruded(
+              shape = stadiumPillShape,
+              elevation = 3.5.dp,
+              blurRadius = 7.dp,
+              neu = neu
+            )
+            .clickable { onOpenPdfExport() }
+            .testTag("top_bar_pdf_export_button"),
+          contentAlignment = Alignment.Center
         ) {
-          Box(
-            modifier = Modifier
-              .size(34.dp)
-              .neumorphicExtruded(
-                shape = IosSharpButtonShape,
-                elevation = 2.5.dp,
-                blurRadius = 5.dp,
-                surfaceColor = actions.shareHandover,
-                neu = neu
-              )
-              .clickable { onOpenNotifications() }
-              .testTag("top_bar_notifications_button"),
-            contentAlignment = Alignment.Center
+          Row(
+            modifier = Modifier.padding(horizontal = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
           ) {
             Icon(
-              imageVector = Icons.Default.NotificationsActive,
-              contentDescription = "Holiday & Leave Push Alerts",
-              tint = Color.White,
-              modifier = Modifier.size(16.dp)
+              imageVector = Icons.Default.PictureAsPdf,
+              contentDescription = "Export Official PDF Report",
+              tint = neu.primaryAccent,
+              modifier = Modifier.size(13.dp)
+            )
+            Text(
+              text = "PDF",
+              fontFamily = com.example.ui.theme.JetBrainsMonoFontFamily,
+              color = neu.primaryAccent,
+              fontWeight = FontWeight.ExtraBold,
+              fontSize = 9.5.sp,
+              letterSpacing = 0.3.sp,
+              maxLines = 1,
+              softWrap = false
             )
           }
+        }
 
-          Box(
-            modifier = Modifier
-              .height(34.dp)
-              .neumorphicExtruded(
-                shape = IosSharpButtonShape,
-                elevation = 2.5.dp,
-                blurRadius = 5.dp,
-                surfaceColor = actions.exportDocs,
-                neu = neu
-              )
-              .clickable { onOpenPdfExport() }
-              .testTag("top_bar_pdf_export_button"),
-            contentAlignment = Alignment.Center
+        // 2. Extruded 3D Stadium Pill: SYNCED / Alerts
+        Box(
+          modifier = Modifier
+            .height(30.dp)
+            .neumorphicExtruded(
+              shape = stadiumPillShape,
+              elevation = 3.5.dp,
+              blurRadius = 7.dp,
+              neu = neu
+            )
+            .clickable { onOpenNotifications() }
+            .testTag("top_bar_notifications_button"),
+          contentAlignment = Alignment.Center
+        ) {
+          Row(
+            modifier = Modifier.padding(horizontal = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
           ) {
-            Row(
-              modifier = Modifier.padding(horizontal = 9.dp),
-              verticalAlignment = Alignment.CenterVertically
-            ) {
-              Icon(
-                imageVector = Icons.Default.PictureAsPdf,
-                contentDescription = "Export Official PDF Report",
-                tint = Color.White,
-                modifier = Modifier.size(14.dp)
-              )
-              Spacer(modifier = Modifier.width(4.dp))
-              Text(
-                text = "PDF",
-                color = Color.White,
-                fontWeight = FontWeight.ExtraBold,
-                fontSize = 10.5.sp,
-                lineHeight = 12.sp,
-                maxLines = 1,
-                softWrap = false
-              )
+            Icon(
+              imageVector = Icons.Default.CloudDone,
+              contentDescription = "Cloud Sync & Push Alerts",
+              tint = EmeraldOptimal,
+              modifier = Modifier.size(13.dp)
+            )
+            Text(
+              text = "SYNCED",
+              fontFamily = com.example.ui.theme.JetBrainsMonoFontFamily,
+              color = EmeraldOptimal,
+              fontWeight = FontWeight.ExtraBold,
+              fontSize = 9.sp,
+              letterSpacing = 0.3.sp,
+              maxLines = 1,
+              softWrap = false
+            )
+          }
+        }
+
+        // 3. Circular Extruded 3D Theme Orb
+        Box(
+          modifier = Modifier
+            .size(36.dp)
+            .neumorphicExtruded(
+              shape = CircleShape,
+              elevation = 3.8.dp,
+              blurRadius = 7.5.dp,
+              neu = neu
+            )
+            .clickable {
+              val nextMode = when (activeThemeMode) {
+                AppThemeMode.SKY_WHITE -> AppThemeMode.WHITE_CLINICAL
+                AppThemeMode.WHITE_CLINICAL -> AppThemeMode.DARK_OBSIDIAN
+                AppThemeMode.DARK_OBSIDIAN -> AppThemeMode.SKY_WHITE
+              }
+              AppThemeController.setThemeMode(context, nextMode)
             }
-          }
+            .testTag("top_bar_quick_theme_pill"),
+          contentAlignment = Alignment.Center
+        ) {
+          Icon(
+            imageVector = if (neu.isDark) Icons.Default.AutoAwesome else Icons.Default.DarkMode,
+            contentDescription = "Cycle Theme (${activeThemeMode.shortBadge})",
+            tint = neu.primaryAccent,
+            modifier = Modifier.size(16.dp)
+          )
+        }
 
-          Box(
-            modifier = Modifier
-              .size(34.dp)
-              .then(
-                if (isSettingsOpen) {
-                  Modifier.neumorphicInset(
-                    shape = IosSharpButtonShape,
-                    depth = 2.dp,
-                    blurRadius = 4.dp,
-                    surfaceColor = actions.createPrimary,
-                    neu = neu
-                  )
-                } else {
-                  Modifier.neumorphicExtruded(
-                    shape = IosSharpButtonShape,
-                    elevation = 2.5.dp,
-                    blurRadius = 5.dp,
-                    surfaceColor = actions.createPrimary,
-                    neu = neu
-                  )
-                }
-              )
-              .clickable { onOpenSettings() }
-              .testTag("top_bar_settings_button"),
-            contentAlignment = Alignment.Center
-          ) {
-            Icon(
-              imageVector = Icons.Default.Settings,
-              contentDescription = "Enterprise Settings, Security & Sign Out",
-              tint = Color.White,
-              modifier = Modifier.size(16.dp)
+        // 4. Circular 3D Settings Gear Orb (Recessed when open, Extruded when closed)
+        Box(
+          modifier = Modifier
+            .size(36.dp)
+            .then(
+              if (isSettingsOpen) {
+                Modifier.neumorphicInset(
+                  shape = CircleShape,
+                  depth = 3.5.dp,
+                  blurRadius = 7.dp,
+                  neu = neu
+                )
+              } else {
+                Modifier.neumorphicExtruded(
+                  shape = CircleShape,
+                  elevation = 3.8.dp,
+                  blurRadius = 7.5.dp,
+                  neu = neu
+                )
+              }
             )
-          }
+            .clickable { onOpenSettings() }
+            .testTag("top_bar_settings_button"),
+          contentAlignment = Alignment.Center
+        ) {
+          Icon(
+            imageVector = Icons.Default.Settings,
+            contentDescription = "Enterprise Settings, Security & Sign Out",
+            tint = neu.primaryAccent,
+            modifier = Modifier.size(16.dp)
+          )
         }
       }
     }
-
-    // Subtle Neumorphic Grooved Divider (dark shadow line + light bevel line)
-    Box(
-      modifier = Modifier
-        .fillMaxWidth()
-        .height(1.dp)
-        .background(neu.darkShadow.copy(alpha = 0.38f))
-    )
-    Box(
-      modifier = Modifier
-        .fillMaxWidth()
-        .height(0.75.dp)
-        .background(neu.lightShadow.copy(alpha = 0.72f))
-    )
   }
 }
 
@@ -1156,13 +1120,7 @@ private fun IosSquircleBottomTabBar(
   onSelectTab: (Int) -> Unit
 ) {
   val neu = LocalNeumorphicColors.current
-  val dockTopShape = IosSharpSquircleShape(
-    topStart = 22.dp,
-    topEnd = 22.dp,
-    bottomEnd = 0.dp,
-    bottomStart = 0.dp,
-    sharpnessBias = 0.74f
-  )
+  val tileShape = RoundedCornerShape(16.dp)
 
   val tabs = listOf(
     Triple(0, "Home", Icons.Default.Dashboard),
@@ -1173,141 +1131,78 @@ private fun IosSquircleBottomTabBar(
     Triple(5, "Advisor", Icons.Default.Psychology)
   )
 
-  Box(
+  Column(
     modifier = Modifier
       .fillMaxWidth()
-      .neumorphicExtruded(
-        shape = dockTopShape,
-        elevation = 6.dp,
-        blurRadius = 12.dp,
-        showBorder = true,
-        borderAlpha = 0.34f,
-        neu = neu
-      )
+      .background(neu.baseBg)
+      .navigationBarsPadding()
+      .padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 8.dp),
+    horizontalAlignment = Alignment.CenterHorizontally
   ) {
-    Column(
-      modifier = Modifier
-        .fillMaxWidth()
-        .navigationBarsPadding(),
-      horizontalAlignment = Alignment.CenterHorizontally
+    // Authentic ui-neumorphism Bottom Dock:
+    // Each tab is a standalone 3D rounded-square tile — Inactive tiles are Extruded 3D raised blocks,
+    // while the Active tile is a deeply Carved 3D Inset well (matching Paper Critic Screenshots 1–4).
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.spacedBy(7.dp),
+      verticalAlignment = Alignment.CenterVertically
     ) {
-      // Top Specular Crystal Edge
-      Box(
-        modifier = Modifier
-          .fillMaxWidth()
-          .height(1.dp)
-          .background(neu.lightShadow.copy(alpha = if (neu.isDark) 0.50f else 0.92f))
-      )
+      tabs.forEach { (index, label, icon) ->
+        val isSelected = selectedTab == index
+        val iconColor = if (isSelected) neu.primaryAccent else neu.textSecondary
+        val labelColor = if (isSelected) neu.primaryAccent else neu.textPrimary.copy(alpha = 0.85f)
 
-      // Unified Recessed Dock Well: Inactive tabs sit cleanly flush; only the Active tab rises in 3D relief
-      Box(
-        modifier = Modifier
-          .fillMaxWidth()
-          .padding(horizontal = 10.dp, vertical = 6.dp)
-          .neumorphicInset(
-            shape = IosSharpWellShape,
-            depth = 2.5.dp,
-            blurRadius = 5.dp,
-            neu = neu
-          )
-      ) {
-        Row(
+        Box(
           modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 4.dp, vertical = 4.dp),
-          horizontalArrangement = Arrangement.spacedBy(4.dp),
-          verticalAlignment = Alignment.CenterVertically
-        ) {
-          tabs.forEach { (index, label, icon) ->
-            val isSelected = selectedTab == index
-            val iconColor = if (isSelected) Color.White else neu.textSecondary
-            val labelColor = if (isSelected) neu.primaryAccent else neu.textSecondary
-
-            Column(
-              modifier = Modifier
-                .weight(1f)
-                .then(
-                  if (isSelected) {
-                    Modifier.neumorphicExtruded(
-                      shape = IosSharpTabShape,
-                      elevation = 3.dp,
-                      blurRadius = 6.dp,
-                      accentTint = neu.primaryAccent,
-                      accentTintAlpha = 0.08f,
-                      showBorder = true,
-                      borderAlpha = 0.42f,
-                      neu = neu
-                    )
-                  } else {
-                    Modifier.clip(IosSharpTabShape)
-                  }
+            .weight(1f)
+            .height(58.dp)
+            .then(
+              if (isSelected) {
+                Modifier.neumorphicInset(
+                  shape = tileShape,
+                  depth = 4.5.dp,
+                  blurRadius = 9.dp,
+                  neu = neu
                 )
-                .clickable { onSelectTab(index) }
-                .padding(vertical = 5.dp, horizontal = 2.dp)
-                .testTag("bottom_tab_$index"),
-              horizontalAlignment = Alignment.CenterHorizontally,
-              verticalArrangement = Arrangement.spacedBy(3.dp)
-            ) {
-              Box(
-                modifier = Modifier
-                  .height(26.dp)
-                  .padding(horizontal = 5.dp)
-                  .fillMaxWidth()
-                  .then(
-                    if (isSelected) {
-                      Modifier.neumorphicExtruded(
-                        shape = IosSharpButtonShape,
-                        elevation = 2.5.dp,
-                        blurRadius = 5.dp,
-                        surfaceColor = neu.primaryAccent,
-                        showBorder = true,
-                        borderAlpha = 0.55f,
-                        neu = neu
-                      )
-                    } else {
-                      Modifier
-                    }
-                  ),
-                contentAlignment = Alignment.Center
-              ) {
-                Icon(
-                  imageVector = icon,
-                  contentDescription = label,
-                  tint = iconColor,
-                  modifier = Modifier.size(16.dp)
+              } else {
+                Modifier.neumorphicExtruded(
+                  shape = tileShape,
+                  elevation = 4.2.dp,
+                  blurRadius = 8.5.dp,
+                  neu = neu
                 )
               }
-
-              Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge,
-                color = labelColor,
-                fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
-                fontSize = 10.sp,
-                lineHeight = 11.5.sp,
-                letterSpacing = (-0.15).sp,
-                maxLines = 1,
-                softWrap = false,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-              )
-            }
+            )
+            .clickable { onSelectTab(index) }
+            .testTag("bottom_tab_$index"),
+          contentAlignment = Alignment.Center
+        ) {
+          Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+            modifier = Modifier.padding(horizontal = 2.dp, vertical = 4.dp)
+          ) {
+            Icon(
+              imageVector = icon,
+              contentDescription = label,
+              tint = iconColor,
+              modifier = Modifier.size(19.dp)
+            )
+            Text(
+              text = label,
+              style = MaterialTheme.typography.labelLarge,
+              color = labelColor,
+              fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
+              fontSize = 10.sp,
+              lineHeight = 11.5.sp,
+              letterSpacing = (-0.15).sp,
+              maxLines = 1,
+              softWrap = false,
+              overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+            )
           }
         }
       }
-
-      // Recessed Home Indicator Groove
-      Box(
-        modifier = Modifier
-          .padding(bottom = 4.dp)
-          .width(104.dp)
-          .height(3.5.dp)
-          .neumorphicInset(
-            shape = IosSharpMicroShape,
-            depth = 1.5.dp,
-            blurRadius = 3.dp,
-            neu = neu
-          )
-      )
     }
   }
 }

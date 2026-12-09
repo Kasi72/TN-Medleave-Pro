@@ -97,7 +97,7 @@ fun LeaveStageChip(
   val stage = workflow?.stageEnum ?: ApprovalStage.PLANNED
   val hasSlip = !workflow?.slipLocalFileName.isNullOrBlank()
   val accent = when (stage) {
-    ApprovalStage.PLANNED -> neu.textSecondary
+    ApprovalStage.PLANNED -> neu.primaryAccent
     ApprovalStage.SUBMITTED -> StatusPendingOrange
     ApprovalStage.SANCTIONED -> BadgeColCyan
     ApprovalStage.JOINING_FILED -> EmeraldOptimal
@@ -105,37 +105,45 @@ fun LeaveStageChip(
 
   Box(
     modifier = modifier
-      .defaultMinSize(minHeight = 32.dp)
+      .height(34.dp)
       .neumorphicInset(
         shape = IosSharpBadgeShape,
         depth = 1.8.dp,
         blurRadius = 3.5.dp,
         accentTint = accent,
-        accentTintAlpha = 0.12f,
-        borderColor = accent.copy(alpha = 0.35f),
+        accentTintAlpha = 0.08f,
+        borderColor = accent.copy(alpha = 0.32f),
         neu = neu
       )
       .clickable { onClick() }
-      .padding(horizontal = 10.dp, vertical = 6.dp)
+      .padding(horizontal = 10.dp)
       .testTag("leave_stage_chip_${stage.code.lowercase()}"),
     contentAlignment = Alignment.Center
   ) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
       Icon(
         imageVector = if (stage == ApprovalStage.JOINING_FILED || hasSlip) Icons.Default.Verified else Icons.Default.Description,
         contentDescription = null,
         tint = accent,
-        modifier = Modifier.size(11.dp)
+        modifier = Modifier.size(12.dp)
       )
-      Spacer(modifier = Modifier.width(4.dp))
       Text(
-        text = if (hasSlip && stage == ApprovalStage.SANCTIONED) "${stage.shortLabel} • Slip" else stage.shortLabel,
+        text = if (hasSlip && stage == ApprovalStage.SANCTIONED) {
+          "${stage.shortLabel.uppercase()} • SLIP"
+        } else {
+          "STAGE: ${stage.shortLabel.uppercase()}"
+        },
         fontSize = 9.5.sp,
+        lineHeight = 12.sp,
         fontWeight = FontWeight.ExtraBold,
-        fontFamily = FontFamily.Monospace,
+        fontFamily = com.example.ui.theme.JetBrainsMonoFontFamily,
         color = accent,
         maxLines = 1,
-        softWrap = false
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis
       )
     }
   }

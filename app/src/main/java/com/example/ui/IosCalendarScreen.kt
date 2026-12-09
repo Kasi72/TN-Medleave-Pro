@@ -139,10 +139,14 @@ fun IosCalendarTabScreen(
   }
 
   val allPublicHolidays = remember(holidaySyncStatus) {
-    InitialLeaveSeedData.tnGovtPublicHolidays2026 + TnHolidays2027Catalog.tnGovtPublicHolidays2027
+    (InitialLeaveSeedData.tnGovtPublicHolidays2026 + TnHolidays2027Catalog.tnGovtPublicHolidays2027)
+      .distinctBy { it.dateIso }
+      .sortedBy { it.dateIso }
   }
   val allRestrictedHolidays = remember(holidaySyncStatus) {
-    InitialLeaveSeedData.tnRestrictedHolidays2026 + TnHolidays2027Catalog.tnRestrictedHolidays2027
+    (InitialLeaveSeedData.tnRestrictedHolidays2026 + TnHolidays2027Catalog.tnRestrictedHolidays2027)
+      .distinctBy { it.dateIso }
+      .sortedBy { it.dateIso }
   }
 
   var selectedLayerName by rememberSaveable { mutableStateOf(CalendarLayerFilter.ALL.name) }
@@ -171,10 +175,10 @@ fun IosCalendarTabScreen(
     state.allRecords.filter { it.dateIso.startsWith(monthPrefix) }
   }
   val monthGhList = remember(monthPrefix, allPublicHolidays) {
-    allPublicHolidays.filter { it.dateIso.startsWith(monthPrefix) }
+    allPublicHolidays.filter { it.dateIso.startsWith(monthPrefix) }.distinctBy { it.dateIso }
   }
   val monthRhList = remember(monthPrefix, allRestrictedHolidays) {
-    allRestrictedHolidays.filter { it.dateIso.startsWith(monthPrefix) }
+    allRestrictedHolidays.filter { it.dateIso.startsWith(monthPrefix) }.distinctBy { it.dateIso }
   }
 
   val calendarSubTabs = remember(monthGhList.size, monthRhList.size, state.selectedYear) {
@@ -273,7 +277,10 @@ fun IosCalendarTabScreen(
                   horizontalArrangement = Arrangement.SpaceBetween,
                   verticalAlignment = Alignment.CenterVertically
                 ) {
-                  Row(verticalAlignment = Alignment.CenterVertically) {
+                  Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically
+                  ) {
                     Icon(
                       imageVector = Icons.Default.AutoAwesome,
                       contentDescription = null,
@@ -285,14 +292,43 @@ fun IosCalendarTabScreen(
                       text = "${currentYearMonth.month.getDisplayName(TextStyle.FULL, Locale.ENGLISH)} ${currentYearMonth.year} Holidays & RL Planner",
                       style = MaterialTheme.typography.titleMedium,
                       color = neu.textPrimary,
-                      fontWeight = FontWeight.Bold
+                      fontWeight = FontWeight.Bold,
+                      maxLines = 1,
+                      overflow = TextOverflow.Ellipsis
+                    )
+                  }
+                  Spacer(modifier = Modifier.width(8.dp))
+                  Box(
+                    modifier = Modifier
+                      .neumorphicInset(
+                        shape = IosSharpBadgeShape,
+                        depth = 2.dp,
+                        blurRadius = 4.dp,
+                        accentTint = GoldHolidayHighlight,
+                        accentTintAlpha = 0.08f,
+                        neu = neu
+                      )
+                      .padding(horizontal = 8.dp, vertical = 4.dp)
+                  ) {
+                    Text(
+                      text = "${monthGhList.size} GH • ${monthRhList.size} RL",
+                      fontFamily = JetBrainsMonoFontFamily,
+                      fontSize = 10.sp,
+                      fontWeight = FontWeight.Bold,
+                      color = neu.primaryAccent,
+                      maxLines = 1,
+                      softWrap = false
                     )
                   }
                 }
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                val combinedMonthHolidays = (monthGhList + monthRhList).sortedBy { it.dateIso }
+                val combinedMonthHolidays = remember(monthGhList, monthRhList) {
+                  (monthGhList + monthRhList)
+                    .distinctBy { "${it.dateIso}_${it.isRestrictedHoliday}" }
+                    .sortedWith(compareBy<TnHolidayItem> { it.dateIso }.thenBy { it.isRestrictedHoliday })
+                }
                 if (combinedMonthHolidays.isEmpty()) {
                   Text(
                     text = "No notified Public or Restricted Holidays in ${currentYearMonth.month.getDisplayName(TextStyle.FULL, Locale.ENGLISH)} ${currentYearMonth.year}. Switch to 2026 or 2027 to view synced TN Government GH & RL dates.",
@@ -301,7 +337,14 @@ fun IosCalendarTabScreen(
                   )
                 } else {
                   combinedMonthHolidays.forEach { hItem ->
-                    val alreadyLogged = recordsByDate[hItem.dateIso]?.firstOrNull()
+                    val dayRecords = recordsByDate[hItem.dateIso].orEmpty()
+                    val alreadyLogged = dayRecords.firstOrNull { rec ->
+                      if (hItem.isRestrictedHoliday) {
+                        rec.category == LeaveCategory.RH
+                      } else {
+                        rec.category == LeaveCategory.GH_WORKED || rec.category == LeaveCategory.PL
+                      }
+                    } ?: dayRecords.firstOrNull()
                     val hAccent = if (hItem.isRestrictedHoliday) TealRhHighlight else GoldHolidayHighlight
                     Row(
                       modifier = Modifier
@@ -358,6 +401,7 @@ fun IosCalendarTabScreen(
                           color = if (hItem.isRestrictedHoliday) tealText else goldText
                         )
                       }
+                      Spacer(modifier = Modifier.width(8.dp))
                       if (alreadyLogged != null) {
                         Box(
                           modifier = Modifier
@@ -373,10 +417,12 @@ fun IosCalendarTabScreen(
                             .padding(horizontal = 8.dp, vertical = 4.dp)
                         ) {
                           Text(
-                            text = alreadyLogged.leaveType,
+                            text = "✓ ${alreadyLogged.category.shortLabel}",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            color = emeraldText
+                            color = emeraldText,
+                            maxLines = 1,
+                            softWrap = false
                           )
                         }
                       } else {
@@ -404,7 +450,9 @@ fun IosCalendarTabScreen(
                             text = if (hItem.isRestrictedHoliday) "+ Log RH" else "+ GH Duty",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            color = neu.primaryAccent
+                            color = neu.primaryAccent,
+                            maxLines = 1,
+                            softWrap = false
                           )
                         }
                       }

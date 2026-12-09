@@ -8,6 +8,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.example.R
 
+val SpaceGroteskFontFamily = FontFamily(
+  Font(R.font.space_grotesk, FontWeight.Normal),
+  Font(R.font.space_grotesk, FontWeight.Medium),
+  Font(R.font.space_grotesk, FontWeight.SemiBold),
+  Font(R.font.space_grotesk, FontWeight.Bold)
+)
+
 val PlusJakartaFontFamily = FontFamily(
   Font(R.font.plus_jakarta_sans, FontWeight.Normal),
   Font(R.font.plus_jakarta_sans, FontWeight.Medium),
@@ -22,49 +29,49 @@ val JetBrainsMonoFontFamily = FontFamily(
 
 val Typography = Typography(
   displayLarge = TextStyle(
-    fontFamily = PlusJakartaFontFamily,
+    fontFamily = SpaceGroteskFontFamily,
     fontWeight = FontWeight.Bold,
     fontSize = 34.sp,
     lineHeight = 40.sp,
-    letterSpacing = (-0.6).sp
+    letterSpacing = (-0.75).sp
   ),
   displayMedium = TextStyle(
-    fontFamily = PlusJakartaFontFamily,
+    fontFamily = SpaceGroteskFontFamily,
     fontWeight = FontWeight.Bold,
     fontSize = 28.sp,
     lineHeight = 34.sp,
-    letterSpacing = (-0.45).sp
+    letterSpacing = (-0.55).sp
   ),
   headlineLarge = TextStyle(
-    fontFamily = PlusJakartaFontFamily,
+    fontFamily = SpaceGroteskFontFamily,
     fontWeight = FontWeight.Bold,
-    fontSize = 26.sp,
-    lineHeight = 32.sp,
-    letterSpacing = (-0.4).sp
+    fontSize = 25.sp,
+    lineHeight = 31.sp,
+    letterSpacing = (-0.45).sp
   ),
   headlineMedium = TextStyle(
-    fontFamily = PlusJakartaFontFamily,
+    fontFamily = SpaceGroteskFontFamily,
     fontWeight = FontWeight.Bold,
-    fontSize = 21.sp,
-    lineHeight = 26.sp,
-    letterSpacing = (-0.35).sp
+    fontSize = 20.sp,
+    lineHeight = 25.sp,
+    letterSpacing = (-0.4).sp
   ),
   titleLarge = TextStyle(
-    fontFamily = PlusJakartaFontFamily,
+    fontFamily = SpaceGroteskFontFamily,
     fontWeight = FontWeight.Bold,
-    fontSize = 18.sp,
-    lineHeight = 23.sp,
-    letterSpacing = (-0.25).sp
+    fontSize = 17.5.sp,
+    lineHeight = 22.sp,
+    letterSpacing = (-0.3).sp
   ),
   titleMedium = TextStyle(
-    fontFamily = PlusJakartaFontFamily,
+    fontFamily = SpaceGroteskFontFamily,
     fontWeight = FontWeight.SemiBold,
     fontSize = 15.5.sp,
-    lineHeight = 21.sp,
-    letterSpacing = (-0.2).sp
+    lineHeight = 20.5.sp,
+    letterSpacing = (-0.25).sp
   ),
   titleSmall = TextStyle(
-    fontFamily = PlusJakartaFontFamily,
+    fontFamily = SpaceGroteskFontFamily,
     fontWeight = FontWeight.SemiBold,
     fontSize = 13.5.sp,
     lineHeight = 18.sp,

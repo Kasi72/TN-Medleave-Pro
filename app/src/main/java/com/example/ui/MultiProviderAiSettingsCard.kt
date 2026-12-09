@@ -38,6 +38,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -445,112 +446,191 @@ fun MultiProviderAiSettingsCard(
           }
         }
 
-        // Masked API Key Field with Show/Hide toggle
-        OutlinedTextField(
-          value = apiKeyInput,
-          onValueChange = {
-            apiKeyInput = it
-            MultiProviderAiConfigStore.savePresetProfile(
-              context = context,
-              preset = activePreset,
-              apiKey = it,
-              baseUrl = baseUrlInput,
-              modelId = modelIdInput
-            )
-          },
-          label = { Text("${activePreset.shortName} API Key (${activePreset.keyPlaceholder})") },
-          placeholder = { Text("Paste ${activePreset.displayName} secret key...") },
-          singleLine = true,
-          visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
-          leadingIcon = {
-            Icon(
-              imageVector = Icons.Default.Key,
-              contentDescription = null,
-              tint = actions.aiOptimize,
-              modifier = Modifier.size(18.dp)
-            )
-          },
-          trailingIcon = {
-            IconButton(
-              onClick = { showPassword = !showPassword },
-              modifier = Modifier.testTag("toggle_api_key_visibility_btn")
-            ) {
-              Icon(
-                imageVector = if (showPassword) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                contentDescription = if (showPassword) "Hide API Key" else "Show API Key",
-                tint = neu.textSecondary
-              )
-            }
-          },
-          shape = RoundedCornerShape(14.dp),
+        // Masked API Key Field with Show/Hide toggle inside a carved 3D Neumorphic Well
+        Box(
           modifier = Modifier
             .fillMaxWidth()
-            .testTag("ai_provider_api_key_input")
-        )
-
-        // Base Endpoint URL with Reset-to-Default icon
-        OutlinedTextField(
-          value = baseUrlInput,
-          onValueChange = {
-            baseUrlInput = it
-            MultiProviderAiConfigStore.savePresetProfile(
-              context = context,
-              preset = activePreset,
-              apiKey = apiKeyInput,
-              baseUrl = it,
-              modelId = modelIdInput
+            .neumorphicInset(
+              shape = IosSharpWellShape,
+              depth = 3.2.dp,
+              blurRadius = 6.5.dp,
+              neu = neu
             )
-          },
-          label = { Text("Base Endpoint URL") },
-          singleLine = true,
-          trailingIcon = {
-            if (baseUrlInput != activePreset.defaultEndpointUrl) {
-              IconButton(
-                onClick = {
-                  baseUrlInput = activePreset.defaultEndpointUrl
-                  MultiProviderAiConfigStore.savePresetProfile(
-                    context = context,
-                    preset = activePreset,
-                    apiKey = apiKeyInput,
-                    baseUrl = activePreset.defaultEndpointUrl,
-                    modelId = modelIdInput
+        ) {
+          OutlinedTextField(
+            value = apiKeyInput,
+            onValueChange = {
+              apiKeyInput = it
+              MultiProviderAiConfigStore.savePresetProfile(
+                context = context,
+                preset = activePreset,
+                apiKey = it,
+                baseUrl = baseUrlInput,
+                modelId = modelIdInput
+              )
+            },
+            label = { Text("${activePreset.shortName} API Key (${activePreset.keyPlaceholder})") },
+            placeholder = { Text("Paste ${activePreset.displayName} secret key...") },
+            singleLine = true,
+            visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+            leadingIcon = {
+              Icon(
+                imageVector = Icons.Default.Key,
+                contentDescription = null,
+                tint = actions.aiOptimize,
+                modifier = Modifier.size(18.dp)
+              )
+            },
+            trailingIcon = {
+              Box(
+                modifier = Modifier
+                  .padding(end = 6.dp)
+                  .size(32.dp)
+                  .neumorphicExtruded(
+                    shape = IosSharpMicroShape,
+                    elevation = 2.2.dp,
+                    blurRadius = 4.4.dp,
+                    accentTint = actions.aiOptimize,
+                    accentTintAlpha = 0.08f,
+                    borderAlpha = 0.38f,
+                    neu = neu
                   )
-                }
+                  .clickable { showPassword = !showPassword }
+                  .testTag("toggle_api_key_visibility_btn"),
+                contentAlignment = Alignment.Center
               ) {
                 Icon(
-                  imageVector = Icons.Default.Refresh,
-                  contentDescription = "Reset Default URL",
-                  tint = neu.primaryAccent
+                  imageVector = if (showPassword) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                  contentDescription = if (showPassword) "Hide API Key" else "Show API Key",
+                  tint = neu.textSecondary,
+                  modifier = Modifier.size(16.dp)
                 )
               }
-            }
-          },
-          shape = RoundedCornerShape(14.dp),
-          modifier = Modifier
-            .fillMaxWidth()
-            .testTag("ai_provider_base_url_input")
-        )
+            },
+            shape = IosSharpWellShape,
+            colors = OutlinedTextFieldDefaults.colors(
+              focusedBorderColor = actions.aiOptimize.copy(alpha = 0.55f),
+              unfocusedBorderColor = Color.Transparent,
+              focusedContainerColor = Color.Transparent,
+              unfocusedContainerColor = Color.Transparent
+            ),
+            modifier = Modifier
+              .fillMaxWidth()
+              .testTag("ai_provider_api_key_input")
+          )
+        }
 
-        // Model ID Field
-        OutlinedTextField(
-          value = modelIdInput,
-          onValueChange = {
-            modelIdInput = it
-            MultiProviderAiConfigStore.savePresetProfile(
-              context = context,
-              preset = activePreset,
-              apiKey = apiKeyInput,
-              baseUrl = baseUrlInput,
-              modelId = it
-            )
-          },
-          label = { Text("Model ID (e.g. ${activePreset.defaultModelId})") },
-          singleLine = true,
-          shape = RoundedCornerShape(14.dp),
+        // Base Endpoint URL with Reset-to-Default icon inside a carved 3D Neumorphic Well
+        Box(
           modifier = Modifier
             .fillMaxWidth()
-            .testTag("ai_provider_model_id_input")
-        )
+            .neumorphicInset(
+              shape = IosSharpWellShape,
+              depth = 3.2.dp,
+              blurRadius = 6.5.dp,
+              neu = neu
+            )
+        ) {
+          OutlinedTextField(
+            value = baseUrlInput,
+            onValueChange = {
+              baseUrlInput = it
+              MultiProviderAiConfigStore.savePresetProfile(
+                context = context,
+                preset = activePreset,
+                apiKey = apiKeyInput,
+                baseUrl = it,
+                modelId = modelIdInput
+              )
+            },
+            label = { Text("Base Endpoint URL") },
+            singleLine = true,
+            trailingIcon = {
+              if (baseUrlInput != activePreset.defaultEndpointUrl) {
+                Box(
+                  modifier = Modifier
+                    .padding(end = 6.dp)
+                    .size(32.dp)
+                    .neumorphicExtruded(
+                      shape = IosSharpMicroShape,
+                      elevation = 2.2.dp,
+                      blurRadius = 4.4.dp,
+                      accentTint = neu.primaryAccent,
+                      accentTintAlpha = 0.10f,
+                      borderAlpha = 0.40f,
+                      neu = neu
+                    )
+                    .clickable {
+                      baseUrlInput = activePreset.defaultEndpointUrl
+                      MultiProviderAiConfigStore.savePresetProfile(
+                        context = context,
+                        preset = activePreset,
+                        apiKey = apiKeyInput,
+                        baseUrl = activePreset.defaultEndpointUrl,
+                        modelId = modelIdInput
+                      )
+                    },
+                  contentAlignment = Alignment.Center
+                ) {
+                  Icon(
+                    imageVector = Icons.Default.Refresh,
+                    contentDescription = "Reset Default URL",
+                    tint = neu.primaryAccent,
+                    modifier = Modifier.size(16.dp)
+                  )
+                }
+              }
+            },
+            shape = IosSharpWellShape,
+            colors = OutlinedTextFieldDefaults.colors(
+              focusedBorderColor = actions.aiOptimize.copy(alpha = 0.55f),
+              unfocusedBorderColor = Color.Transparent,
+              focusedContainerColor = Color.Transparent,
+              unfocusedContainerColor = Color.Transparent
+            ),
+            modifier = Modifier
+              .fillMaxWidth()
+              .testTag("ai_provider_base_url_input")
+          )
+        }
+
+        // Model ID Field inside a carved 3D Neumorphic Well
+        Box(
+          modifier = Modifier
+            .fillMaxWidth()
+            .neumorphicInset(
+              shape = IosSharpWellShape,
+              depth = 3.2.dp,
+              blurRadius = 6.5.dp,
+              neu = neu
+            )
+        ) {
+          OutlinedTextField(
+            value = modelIdInput,
+            onValueChange = {
+              modelIdInput = it
+              MultiProviderAiConfigStore.savePresetProfile(
+                context = context,
+                preset = activePreset,
+                apiKey = apiKeyInput,
+                baseUrl = baseUrlInput,
+                modelId = it
+              )
+            },
+            label = { Text("Model ID (e.g. ${activePreset.defaultModelId})") },
+            singleLine = true,
+            shape = IosSharpWellShape,
+            colors = OutlinedTextFieldDefaults.colors(
+              focusedBorderColor = actions.aiOptimize.copy(alpha = 0.55f),
+              unfocusedBorderColor = Color.Transparent,
+              focusedContainerColor = Color.Transparent,
+              unfocusedContainerColor = Color.Transparent
+            ),
+            modifier = Modifier
+              .fillMaxWidth()
+              .testTag("ai_provider_model_id_input")
+          )
+        }
 
         // Quick-Pick Model Chips
         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -575,16 +655,16 @@ fun MultiProviderAiSettingsCard(
                     if (isCurrentModel) {
                       Modifier.neumorphicExtruded(
                         shape = IosSharpMicroShape,
-                        elevation = 2.dp,
-                        blurRadius = 4.dp,
+                        elevation = 2.5.dp,
+                        blurRadius = 5.dp,
                         surfaceColor = actions.aiOptimize,
                         neu = neu
                       )
                     } else {
                       Modifier.neumorphicInset(
                         shape = IosSharpMicroShape,
-                        depth = 1.5.dp,
-                        blurRadius = 3.dp,
+                        depth = 2.dp,
+                        blurRadius = 4.dp,
                         neu = neu
                       )
                     }
@@ -636,8 +716,8 @@ fun MultiProviderAiSettingsCard(
             .fillMaxWidth()
             .neumorphicInset(
               shape = IosSharpWellShape,
-              depth = 2.dp,
-              blurRadius = 4.dp,
+              depth = 2.5.dp,
+              blurRadius = 5.dp,
               accentTint = statusAccent,
               accentTintAlpha = 0.08f,
               borderColor = statusAccent.copy(alpha = 0.38f),
@@ -679,93 +759,147 @@ fun MultiProviderAiSettingsCard(
         }
       }
 
-      // Action Buttons: Save Configuration & Test Connection
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-      ) {
-        OutlinedButton(
-          onClick = {
-            if (isTestingConnection) return@OutlinedButton
-            MultiProviderAiConfigStore.savePresetProfile(
-              context = context,
-              preset = activePreset,
-              apiKey = apiKeyInput,
-              baseUrl = baseUrlInput,
-              modelId = modelIdInput
-            )
-            isTestingConnection = true
-            scope.launch {
-              val res = MultiProviderAiClient.testProviderConnection(
-                context = context,
-                preset = activePreset,
-                apiKey = apiKeyInput,
-                baseUrl = baseUrlInput,
-                modelId = modelIdInput
-              )
-              latestTestResult = res
-              isTestingConnection = false
-              onShowStatusBanner("${activePreset.shortName}: ${res.badgeLabel} — ${res.detailMessage}")
-            }
-          },
-          shape = IosSharpButtonShape,
-          modifier = Modifier
-            .weight(1f)
-            .testTag("test_ai_connection_btn")
-        ) {
-          if (isTestingConnection) {
-            CircularProgressIndicator(
-              modifier = Modifier.size(15.dp),
-              strokeWidth = 2.dp,
-              color = actions.aiOptimize
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text("Pinging...", fontWeight = FontWeight.Bold, fontSize = 12.sp)
-          } else {
-            Icon(
-              imageVector = Icons.Default.NetworkCheck,
-              contentDescription = null,
-              tint = actions.aiOptimize,
-              modifier = Modifier.size(16.dp)
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text("Test Connection", fontWeight = FontWeight.Bold, fontSize = 12.sp)
-          }
-        }
-
-        Button(
-          onClick = {
-            MultiProviderAiConfigStore.savePresetProfile(
-              context = context,
-              preset = activePreset,
-              apiKey = apiKeyInput,
-              baseUrl = baseUrlInput,
-              modelId = modelIdInput
-            )
-            val msg = if (apiKeyInput.isNotBlank()) {
-              "Saved ${activePreset.displayName} (${modelIdInput.ifBlank { activePreset.defaultModelId }}) in local vault!"
-            } else {
-              "Saved ${activePreset.displayName} endpoint settings"
-            }
-            onShowStatusBanner(msg)
-            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-          },
-          shape = IosSharpButtonShape,
-          colors = ButtonDefaults.buttonColors(
-            containerColor = actions.createPrimary,
-            contentColor = Color.White
-          ),
-          modifier = Modifier
-            .weight(1f)
-            .testTag("save_ai_provider_config_btn")
-        ) {
-          Icon(
-            imageVector = Icons.Default.Save,
-            contentDescription = null,
-            modifier = Modifier.size(16.dp)
+      // Action Buttons: Save Configuration & Test Connection inside a Recessed Neumorphic Action Dock
+      Box(
+        modifier = Modifier
+          .fillMaxWidth()
+          .neumorphicInset(
+            shape = IosSharpWellShape,
+            depth = 2.4.dp,
+            blurRadius = 4.8.dp,
+            neu = neu
           )
-          Spacer(modifier = Modifier.width(6.dp))
-          Text("Save Engine", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+          .padding(5.dp)
+      ) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+          Box(
+            modifier = Modifier
+              .weight(1f)
+              .height(42.dp)
+              .neumorphicExtruded(
+                shape = IosSharpButtonShape,
+                elevation = 3.dp,
+                blurRadius = 6.dp,
+                accentTint = actions.aiOptimize,
+                accentTintAlpha = 0.10f,
+                borderAlpha = 0.44f,
+                neu = neu
+              )
+              .clickable(enabled = !isTestingConnection) {
+                MultiProviderAiConfigStore.savePresetProfile(
+                  context = context,
+                  preset = activePreset,
+                  apiKey = apiKeyInput,
+                  baseUrl = baseUrlInput,
+                  modelId = modelIdInput
+                )
+                isTestingConnection = true
+                scope.launch {
+                  val res = MultiProviderAiClient.testProviderConnection(
+                    context = context,
+                    preset = activePreset,
+                    apiKey = apiKeyInput,
+                    baseUrl = baseUrlInput,
+                    modelId = modelIdInput
+                  )
+                  latestTestResult = res
+                  isTestingConnection = false
+                  onShowStatusBanner("${activePreset.shortName}: ${res.badgeLabel} — ${res.detailMessage}")
+                }
+              }
+              .testTag("test_ai_connection_btn"),
+            contentAlignment = Alignment.Center
+          ) {
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.Center,
+              modifier = Modifier.padding(horizontal = 8.dp)
+            ) {
+              if (isTestingConnection) {
+                CircularProgressIndicator(
+                  modifier = Modifier.size(15.dp),
+                  strokeWidth = 2.dp,
+                  color = actions.aiOptimize
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                  text = "Pinging...",
+                  fontWeight = FontWeight.ExtraBold,
+                  fontSize = 12.sp,
+                  color = actions.aiOptimize
+                )
+              } else {
+                Icon(
+                  imageVector = Icons.Default.NetworkCheck,
+                  contentDescription = null,
+                  tint = actions.aiOptimize,
+                  modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                  text = "Test Connection",
+                  fontWeight = FontWeight.ExtraBold,
+                  fontSize = 12.sp,
+                  color = actions.aiOptimize
+                )
+              }
+            }
+          }
+
+          Box(
+            modifier = Modifier
+              .weight(1f)
+              .height(42.dp)
+              .neumorphicExtruded(
+                shape = IosSharpButtonShape,
+                elevation = 3.2.dp,
+                blurRadius = 6.4.dp,
+                surfaceColor = actions.createPrimary,
+                borderAlpha = 0.56f,
+                neu = neu
+              )
+              .clickable {
+                MultiProviderAiConfigStore.savePresetProfile(
+                  context = context,
+                  preset = activePreset,
+                  apiKey = apiKeyInput,
+                  baseUrl = baseUrlInput,
+                  modelId = modelIdInput
+                )
+                val msg = if (apiKeyInput.isNotBlank()) {
+                  "Saved ${activePreset.displayName} (${modelIdInput.ifBlank { activePreset.defaultModelId }}) in local vault!"
+                } else {
+                  "Saved ${activePreset.displayName} endpoint settings"
+                }
+                onShowStatusBanner(msg)
+                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+              }
+              .testTag("save_ai_provider_config_btn"),
+            contentAlignment = Alignment.Center
+          ) {
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.Center,
+              modifier = Modifier.padding(horizontal = 8.dp)
+            ) {
+              Icon(
+                imageVector = Icons.Default.Save,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(16.dp)
+              )
+              Spacer(modifier = Modifier.width(6.dp))
+              Text(
+                text = "Save Engine",
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 12.sp,
+                color = Color.White
+              )
+            }
+          }
         }
       }
     }

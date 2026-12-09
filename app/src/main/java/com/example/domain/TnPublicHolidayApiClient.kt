@@ -487,10 +487,10 @@ object TnPublicHolidayApiClient {
       }.maxByOrNull { it.length } ?: return@forEach
 
       val dateIso = validDate.format(DateTimeFormatter.ISO_LOCAL_DATE)
-      if (seenDates.add(dateIso)) {
-        val isRh = nameCandidate.contains("restricted", ignoreCase = true) ||
-          nameCandidate.contains("(RH)", ignoreCase = true) ||
-          nameCandidate.contains("(RL)", ignoreCase = true)
+      val isRh = nameCandidate.contains("restricted", ignoreCase = true) ||
+        nameCandidate.contains("(RH)", ignoreCase = true) ||
+        nameCandidate.contains("(RL)", ignoreCase = true)
+      if (seenDates.add("${dateIso}_$isRh")) {
         out.add(
           TnHolidayItem(
             dateIso = dateIso,
@@ -524,14 +524,14 @@ object TnPublicHolidayApiClient {
       InitialLeaveSeedData.defaultRestrictedHolidays2026 +
       TnHolidays2027Catalog.defaultGovtPublicHolidays2027 +
       TnHolidays2027Catalog.defaultRestrictedHolidays2027
-    return combined.associateBy { it.dateIso }
+    return combined.associateBy { "${it.dateIso}_${it.isRestrictedHoliday}" }
   }
 
   private fun enrichWithTamilMetadata(
     item: TnHolidayItem,
     lookup: Map<String, TnHolidayItem>
   ): TnHolidayItem {
-    val matched = lookup[item.dateIso]
+    val matched = lookup["${item.dateIso}_${item.isRestrictedHoliday}"]
     val parsedDate = parseIsoDateSafe(item.dateIso)
     val tamilMonth = item.monthNameTamil.ifBlank {
       matched?.monthNameTamil?.ifBlank {

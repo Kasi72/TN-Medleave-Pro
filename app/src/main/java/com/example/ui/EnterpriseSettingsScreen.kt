@@ -374,6 +374,8 @@ fun EnterpriseSettingsPageContent(
   onProfileUpdated: () -> Unit = {},
   onClose: (() -> Unit)? = null
 ) {
+  val context = LocalContext.current
+  val headerScope = rememberCoroutineScope()
   var activeSubTab by rememberSaveable { mutableIntStateOf(0) }
 
   val gh2026 = InitialLeaveSeedData.tnGovtPublicHolidays2026.size
@@ -432,19 +434,21 @@ fun EnterpriseSettingsPageContent(
       Row(
         modifier = Modifier
           .fillMaxWidth()
-          .padding(horizontal = 14.dp, vertical = 12.dp),
+          .padding(horizontal = 12.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
       ) {
         Row(
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(10.dp),
-          modifier = Modifier.weight(1f)
+          modifier = Modifier
+            .weight(1f)
+            .padding(end = 8.dp)
         ) {
           if (onClose != null) {
             Box(
               modifier = Modifier
-                .size(38.dp)
+                .size(36.dp)
                 .neumorphicExtruded(
                   shape = IosSharpButtonShape,
                   elevation = 2.5.dp,
@@ -459,13 +463,13 @@ fun EnterpriseSettingsPageContent(
                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                 contentDescription = "Back to Dashboard",
                 tint = headerNeu.textPrimary,
-                modifier = Modifier.size(18.dp)
+                modifier = Modifier.size(17.dp)
               )
             }
           } else {
             Box(
               modifier = Modifier
-                .size(40.dp)
+                .size(38.dp)
                 .neumorphicInset(
                   shape = IosSharpButtonShape,
                   depth = 2.5.dp,
@@ -480,20 +484,29 @@ fun EnterpriseSettingsPageContent(
                 imageVector = Icons.Default.Settings,
                 contentDescription = "Settings",
                 tint = headerNeu.primaryAccent,
-                modifier = Modifier.size(22.dp)
+                modifier = Modifier.size(20.dp)
               )
             }
           }
-          Column {
+          Column(modifier = Modifier.weight(1f)) {
             Text(
-              text = "DEDICATED SETTINGS & GOVERNANCE",
-              style = MaterialTheme.typography.labelSmall,
+              text = "SETTINGS & GOVERNANCE",
+              fontFamily = JetBrainsMonoFontFamily,
+              fontSize = 9.5.sp,
+              lineHeight = 12.sp,
+              letterSpacing = 0.3.sp,
               color = headerNeu.primaryAccent,
-              fontWeight = FontWeight.ExtraBold
+              fontWeight = FontWeight.ExtraBold,
+              maxLines = 1,
+              softWrap = false,
+              overflow = TextOverflow.Ellipsis
             )
             Text(
-              text = "Profile, Alerts, Calendar Sync & Config",
+              text = "Profile, Alerts & GitHub Sync",
               style = MaterialTheme.typography.titleMedium,
+              fontSize = 14.sp,
+              lineHeight = 18.sp,
+              letterSpacing = (-0.3).sp,
               color = headerNeu.textPrimary,
               fontWeight = FontWeight.ExtraBold,
               maxLines = 1,
@@ -505,27 +518,62 @@ fun EnterpriseSettingsPageContent(
 
         Row(
           verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(8.dp)
+          horizontalArrangement = Arrangement.spacedBy(7.dp)
         ) {
           val neu = com.example.ui.theme.LocalNeumorphicColors.current
           Box(
             modifier = Modifier
+              .height(34.dp)
               .neumorphicExtruded(
                 shape = IosSharpButtonShape,
                 elevation = 2.5.dp,
                 blurRadius = 5.dp,
                 accentTint = neu.primaryAccent,
                 accentTintAlpha = 0.08f,
+                borderAlpha = 0.38f,
                 neu = neu
               )
               .clickable {
                 activeSubTab = 2
-                onShowStatusBanner("Opened GitHub APK Release & Sync Updater")
+                onShowStatusBanner("Connecting to GitHub repository & checking latest release...")
+                headerScope.launch {
+                  val owner = GitHubAppUpdaterService.getOwner(context)
+                  val repo = GitHubAppUpdaterService.getRepo(context)
+                  val branch = GitHubAppUpdaterService.getBranch(context)
+                  val result = GitHubAppUpdaterService.checkForUpdatesFromGitHub(
+                    context = context,
+                    ownerInput = owner,
+                    repoInput = repo,
+                    branchInput = branch
+                  )
+                  val targetUrl = result.directApkDownloadUrl.ifBlank { result.releasePageUrl }
+                  if (targetUrl.isNotBlank()) {
+                    val downloadedApk = GitHubAppUpdaterService.markUpdateDownloadedAndOpenUrl(
+                      context = context,
+                      apkOrReleaseUrl = targetUrl,
+                      syncedVersionId = result.latestCommitShaShort,
+                      versionLabel = result.remoteVersionLabel
+                    )
+                    if (downloadedApk) {
+                      onShowStatusBanner("Downloading verified APK (${result.remoteVersionLabel}) from GitHub Releases...")
+                    } else {
+                      val slug = if (result.resolvedRepo.isNotBlank()) {
+                        "${result.resolvedOwner}/${result.resolvedRepo}"
+                      } else {
+                        result.resolvedOwner
+                      }
+                      onShowStatusBanner("Opened verified GitHub page for $slug (${result.remoteVersionLabel})")
+                    }
+                  } else {
+                    onShowStatusBanner(result.statusMessage)
+                  }
+                }
               }
-              .testTag("header_update_app_btn")
+              .testTag("header_update_app_btn"),
+            contentAlignment = Alignment.Center
           ) {
             Row(
-              modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+              modifier = Modifier.padding(horizontal = 10.dp),
               verticalAlignment = Alignment.CenterVertically,
               horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
@@ -533,11 +581,12 @@ fun EnterpriseSettingsPageContent(
                 imageVector = Icons.Default.CloudSync,
                 contentDescription = "Update App from GitHub",
                 tint = neu.primaryAccent,
-                modifier = Modifier.size(15.dp)
+                modifier = Modifier.size(14.dp)
               )
               Text(
                 text = "Update App",
                 style = MaterialTheme.typography.labelSmall,
+                fontSize = 11.sp,
                 color = neu.primaryAccent,
                 fontWeight = FontWeight.ExtraBold,
                 maxLines = 1,
@@ -549,7 +598,7 @@ fun EnterpriseSettingsPageContent(
           if (onClose != null) {
             Box(
               modifier = Modifier
-                .size(36.dp)
+                .size(34.dp)
                 .neumorphicExtruded(
                   shape = CircleShape,
                   elevation = 2.5.dp,
@@ -564,7 +613,7 @@ fun EnterpriseSettingsPageContent(
                 imageVector = Icons.Default.Close,
                 contentDescription = "Close Settings",
                 tint = neu.textPrimary,
-                modifier = Modifier.size(18.dp)
+                modifier = Modifier.size(17.dp)
               )
             }
           }
@@ -726,53 +775,113 @@ private fun OfficerAndCollegeProfileSubTab(
         }
       }
 
-      OutlinedTextField(
-        value = officerName,
-        onValueChange = { officerName = it },
-        label = { Text("Officer Name & Qualification") },
-        singleLine = true,
-        shape = RoundedCornerShape(14.dp),
+      Box(
         modifier = Modifier
           .fillMaxWidth()
-          .testTag("profile_officer_name_input")
-      )
-
-      Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+          .neumorphicInset(shape = IosSharpWellShape, depth = 3.2.dp, blurRadius = 6.5.dp, neu = neu)
+      ) {
         OutlinedTextField(
-          value = designation,
-          onValueChange = { designation = it },
-          label = { Text("Designation") },
+          value = officerName,
+          onValueChange = { officerName = it },
+          label = { Text("Officer Name & Qualification") },
           singleLine = true,
-          shape = RoundedCornerShape(14.dp),
-          modifier = Modifier.weight(1f)
-        )
-        OutlinedTextField(
-          value = ifhrmsId,
-          onValueChange = { ifhrmsId = it },
-          label = { Text("IFHRMS / GPF ID") },
-          singleLine = true,
-          shape = RoundedCornerShape(14.dp),
-          modifier = Modifier.weight(1f)
+          shape = IosSharpWellShape,
+          colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = neu.primaryAccent.copy(alpha = 0.55f),
+            unfocusedBorderColor = Color.Transparent,
+            focusedContainerColor = Color.Transparent,
+            unfocusedContainerColor = Color.Transparent
+          ),
+          modifier = Modifier
+            .fillMaxWidth()
+            .testTag("profile_officer_name_input")
         )
       }
 
-      OutlinedTextField(
-        value = department,
-        onValueChange = { department = it },
-        label = { Text("Department") },
-        singleLine = true,
-        shape = RoundedCornerShape(14.dp),
-        modifier = Modifier.fillMaxWidth()
-      )
+      Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Box(
+          modifier = Modifier
+            .weight(1f)
+            .neumorphicInset(shape = IosSharpWellShape, depth = 3.2.dp, blurRadius = 6.5.dp, neu = neu)
+        ) {
+          OutlinedTextField(
+            value = designation,
+            onValueChange = { designation = it },
+            label = { Text("Designation") },
+            singleLine = true,
+            shape = IosSharpWellShape,
+            colors = OutlinedTextFieldDefaults.colors(
+              focusedBorderColor = neu.primaryAccent.copy(alpha = 0.55f),
+              unfocusedBorderColor = Color.Transparent,
+              focusedContainerColor = Color.Transparent,
+              unfocusedContainerColor = Color.Transparent
+            ),
+            modifier = Modifier.fillMaxWidth()
+          )
+        }
+        Box(
+          modifier = Modifier
+            .weight(1f)
+            .neumorphicInset(shape = IosSharpWellShape, depth = 3.2.dp, blurRadius = 6.5.dp, neu = neu)
+        ) {
+          OutlinedTextField(
+            value = ifhrmsId,
+            onValueChange = { ifhrmsId = it },
+            label = { Text("IFHRMS / GPF ID") },
+            singleLine = true,
+            shape = IosSharpWellShape,
+            colors = OutlinedTextFieldDefaults.colors(
+              focusedBorderColor = neu.primaryAccent.copy(alpha = 0.55f),
+              unfocusedBorderColor = Color.Transparent,
+              focusedContainerColor = Color.Transparent,
+              unfocusedContainerColor = Color.Transparent
+            ),
+            modifier = Modifier.fillMaxWidth()
+          )
+        }
+      }
 
-      OutlinedTextField(
-        value = college,
-        onValueChange = { college = it },
-        label = { Text("Medical College & Hospital") },
-        singleLine = true,
-        shape = RoundedCornerShape(14.dp),
-        modifier = Modifier.fillMaxWidth()
-      )
+      Box(
+        modifier = Modifier
+          .fillMaxWidth()
+          .neumorphicInset(shape = IosSharpWellShape, depth = 3.2.dp, blurRadius = 6.5.dp, neu = neu)
+      ) {
+        OutlinedTextField(
+          value = department,
+          onValueChange = { department = it },
+          label = { Text("Department") },
+          singleLine = true,
+          shape = IosSharpWellShape,
+          colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = neu.primaryAccent.copy(alpha = 0.55f),
+            unfocusedBorderColor = Color.Transparent,
+            focusedContainerColor = Color.Transparent,
+            unfocusedContainerColor = Color.Transparent
+          ),
+          modifier = Modifier.fillMaxWidth()
+        )
+      }
+
+      Box(
+        modifier = Modifier
+          .fillMaxWidth()
+          .neumorphicInset(shape = IosSharpWellShape, depth = 3.2.dp, blurRadius = 6.5.dp, neu = neu)
+      ) {
+        OutlinedTextField(
+          value = college,
+          onValueChange = { college = it },
+          label = { Text("Medical College & Hospital") },
+          singleLine = true,
+          shape = IosSharpWellShape,
+          colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = neu.primaryAccent.copy(alpha = 0.55f),
+            unfocusedBorderColor = Color.Transparent,
+            focusedContainerColor = Color.Transparent,
+            unfocusedContainerColor = Color.Transparent
+          ),
+          modifier = Modifier.fillMaxWidth()
+        )
+      }
 
       HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 
@@ -849,22 +958,46 @@ private fun OfficerAndCollegeProfileSubTab(
       )
 
       Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        OutlinedTextField(
-          value = openingEl2023,
-          onValueChange = { openingEl2023 = it.filter { ch -> ch.isDigit() } },
-          label = { Text("Opening EL (Jan 2023)") },
-          singleLine = true,
-          shape = RoundedCornerShape(14.dp),
-          modifier = Modifier.weight(1f)
-        )
-        OutlinedTextField(
-          value = surrenderedEl,
-          onValueChange = { surrenderedEl = it.filter { ch -> ch.isDigit() } },
-          label = { Text("Surrendered EL Days") },
-          singleLine = true,
-          shape = RoundedCornerShape(14.dp),
-          modifier = Modifier.weight(1f)
-        )
+        Box(
+          modifier = Modifier
+            .weight(1f)
+            .neumorphicInset(shape = IosSharpWellShape, depth = 3.2.dp, blurRadius = 6.5.dp, neu = neu)
+        ) {
+          OutlinedTextField(
+            value = openingEl2023,
+            onValueChange = { openingEl2023 = it.filter { ch -> ch.isDigit() } },
+            label = { Text("Opening EL (Jan 2023)") },
+            singleLine = true,
+            shape = IosSharpWellShape,
+            colors = OutlinedTextFieldDefaults.colors(
+              focusedBorderColor = neu.primaryAccent.copy(alpha = 0.55f),
+              unfocusedBorderColor = Color.Transparent,
+              focusedContainerColor = Color.Transparent,
+              unfocusedContainerColor = Color.Transparent
+            ),
+            modifier = Modifier.fillMaxWidth()
+          )
+        }
+        Box(
+          modifier = Modifier
+            .weight(1f)
+            .neumorphicInset(shape = IosSharpWellShape, depth = 3.2.dp, blurRadius = 6.5.dp, neu = neu)
+        ) {
+          OutlinedTextField(
+            value = surrenderedEl,
+            onValueChange = { surrenderedEl = it.filter { ch -> ch.isDigit() } },
+            label = { Text("Surrendered EL Days") },
+            singleLine = true,
+            shape = IosSharpWellShape,
+            colors = OutlinedTextFieldDefaults.colors(
+              focusedBorderColor = neu.primaryAccent.copy(alpha = 0.55f),
+              unfocusedBorderColor = Color.Transparent,
+              focusedContainerColor = Color.Transparent,
+              unfocusedContainerColor = Color.Transparent
+            ),
+            modifier = Modifier.fillMaxWidth()
+          )
+        }
       }
 
       val actions = LocalFunctionalActionColors.current
@@ -2623,6 +2756,26 @@ private fun GitHubOtaAppUpdateCard(
     mutableStateOf(GitHubAppUpdaterService.getLastSyncedSha(context))
   }
 
+  // Automatically query GitHub when the updater card opens so live repo & release links are ready
+  androidx.compose.runtime.LaunchedEffect(Unit) {
+    if (latestCheckResult == null && !isCheckingGitHub) {
+      isCheckingGitHub = true
+      val result = GitHubAppUpdaterService.checkForUpdatesFromGitHub(
+        context = context,
+        ownerInput = ghOwner,
+        repoInput = ghRepo,
+        branchInput = ghBranch
+      )
+      isCheckingGitHub = false
+      latestCheckResult = result
+      if (result.resolvedRepo.isNotBlank() && ghRepo.isBlank()) {
+        ghRepo = result.resolvedRepo
+      }
+      lastSyncedSummary = GitHubAppUpdaterService.getLastCheckSummary(context)
+      lastSyncedSha = GitHubAppUpdaterService.getLastSyncedSha(context)
+    }
+  }
+
   Box(
     modifier = Modifier
       .fillMaxWidth()
@@ -2691,13 +2844,14 @@ private fun GitHubOtaAppUpdateCard(
         val badgeResult = latestCheckResult
         val statusText = when {
           isCheckingGitHub -> "SYNCING..."
-          badgeResult != null && badgeResult.updateAvailable -> "UPDATE READY"
-          badgeResult != null && badgeResult.isSuccess -> "UP TO DATE"
+          badgeResult != null && badgeResult.hasDirectApkAsset && badgeResult.updateAvailable -> "APK READY"
+          badgeResult != null && badgeResult.hasDirectApkAsset -> "APK VERIFIED"
+          badgeResult != null && badgeResult.isSuccess -> "REPO LINKED"
           else -> "v${BuildConfig.VERSION_NAME} (#${BuildConfig.VERSION_CODE})"
         }
         val statusColor = when {
           isCheckingGitHub -> BadgePlGold
-          badgeResult != null && badgeResult.updateAvailable -> neu.primaryAccent
+          badgeResult != null && badgeResult.hasDirectApkAsset -> EmeraldOptimal
           badgeResult != null && badgeResult.isSuccess -> neu.primaryAccent
           else -> neu.secondaryAccent
         }
@@ -2804,7 +2958,7 @@ private fun GitHubOtaAppUpdateCard(
         }
       }
 
-      // Primary Action Row: 1-Tap Check & Sync + Direct APK Download & Install
+      // Primary Action Row: 1-Tap Check & Sync + Direct APK Download / Verified Release Page
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -2881,7 +3035,7 @@ private fun GitHubOtaAppUpdateCard(
           }
         }
 
-        // Button 2: Download & Update APK Now (Filled Accent Extruded Pill)
+        // Button 2: Download & Update APK Now / Open Verified GitHub Release (Zero 404!)
         Box(
           modifier = Modifier
             .weight(1.15f)
@@ -2897,14 +3051,19 @@ private fun GitHubOtaAppUpdateCard(
               GitHubAppUpdaterService.saveGitHubCoordinates(context, ghOwner, ghRepo, ghBranch)
               val currentCheck = latestCheckResult
               if (currentCheck != null && currentCheck.isSuccess && currentCheck.directApkDownloadUrl.isNotBlank()) {
-                GitHubAppUpdaterService.markUpdateDownloadedAndOpenUrl(
+                val downloadedApk = GitHubAppUpdaterService.markUpdateDownloadedAndOpenUrl(
                   context = context,
                   apkOrReleaseUrl = currentCheck.directApkDownloadUrl,
-                  syncedVersionId = currentCheck.latestCommitShaShort
+                  syncedVersionId = currentCheck.latestCommitShaShort,
+                  versionLabel = currentCheck.remoteVersionLabel
                 )
                 lastSyncedSummary = GitHubAppUpdaterService.getLastCheckSummary(context)
                 lastSyncedSha = GitHubAppUpdaterService.getLastSyncedSha(context)
-                onShowStatusBanner("Downloading latest APK (${currentCheck.remoteVersionLabel}) from GitHub...")
+                if (downloadedApk) {
+                  onShowStatusBanner("Downloading verified APK (${currentCheck.remoteVersionLabel}) from GitHub Releases...")
+                } else {
+                  onShowStatusBanner("Opened verified GitHub Release page (${currentCheck.remoteVersionLabel}) for ${currentCheck.resolvedOwner}/${currentCheck.resolvedRepo}")
+                }
               } else {
                 isCheckingGitHub = true
                 coroutineScope.launch {
@@ -2921,14 +3080,19 @@ private fun GitHubOtaAppUpdateCard(
                     ghRepo = savedRepo
                   }
                   if (result.directApkDownloadUrl.isNotBlank()) {
-                    GitHubAppUpdaterService.markUpdateDownloadedAndOpenUrl(
+                    val downloadedApk = GitHubAppUpdaterService.markUpdateDownloadedAndOpenUrl(
                       context = context,
                       apkOrReleaseUrl = result.directApkDownloadUrl,
-                      syncedVersionId = result.latestCommitShaShort
+                      syncedVersionId = result.latestCommitShaShort,
+                      versionLabel = result.remoteVersionLabel
                     )
                     lastSyncedSummary = GitHubAppUpdaterService.getLastCheckSummary(context)
                     lastSyncedSha = GitHubAppUpdaterService.getLastSyncedSha(context)
-                    onShowStatusBanner("Downloading latest APK (${result.remoteVersionLabel}) from GitHub...")
+                    if (downloadedApk) {
+                      onShowStatusBanner("Downloading verified APK (${result.remoteVersionLabel}) from GitHub Releases...")
+                    } else {
+                      onShowStatusBanner("Opened verified GitHub Release page (${result.remoteVersionLabel}) for ${result.resolvedOwner}/${result.resolvedRepo}")
+                    }
                   } else {
                     onShowStatusBanner(result.statusMessage)
                   }
@@ -2951,7 +3115,11 @@ private fun GitHubOtaAppUpdateCard(
             )
             Spacer(modifier = Modifier.width(6.dp))
             Text(
-              text = "Update APK Now",
+              text = if (latestCheckResult?.hasDirectApkAsset == false && latestCheckResult?.isSuccess == true) {
+                "Open Release ↗"
+              } else {
+                "Update APK Now"
+              },
               fontSize = 12.sp,
               fontWeight = FontWeight.ExtraBold,
               color = Color.White,
@@ -2962,7 +3130,139 @@ private fun GitHubOtaAppUpdateCard(
         }
       }
 
-      // Secondary Bar: Configure GitHub Repo / Open Releases Page in Browser
+      // Direct GitHub Page Quick-Link Dock (Repo Page | Releases | Actions APK Build)
+      val activeOwner = latestCheckResult?.resolvedOwner?.ifBlank { ghOwner } ?: ghOwner.ifBlank { "Kasi72" }
+      val activeRepo = latestCheckResult?.resolvedRepo?.ifBlank { ghRepo } ?: ghRepo
+      val resolvedRepoUrl = if (activeRepo.isNotBlank()) {
+        "https://github.com/$activeOwner/$activeRepo"
+      } else {
+        "https://github.com/$activeOwner?tab=repositories"
+      }
+      val resolvedReleasesUrl = latestCheckResult?.releasePageUrl?.ifBlank {
+        if (activeRepo.isNotBlank()) "https://github.com/$activeOwner/$activeRepo/releases" else resolvedRepoUrl
+      } ?: if (activeRepo.isNotBlank()) "https://github.com/$activeOwner/$activeRepo/releases" else resolvedRepoUrl
+      val resolvedActionsUrl = latestCheckResult?.actionsPageUrl?.ifBlank {
+        if (activeRepo.isNotBlank()) "https://github.com/$activeOwner/$activeRepo/actions" else resolvedRepoUrl
+      } ?: if (activeRepo.isNotBlank()) "https://github.com/$activeOwner/$activeRepo/actions" else resolvedRepoUrl
+
+      Box(
+        modifier = Modifier
+          .fillMaxWidth()
+          .neumorphicInset(
+            shape = IosSharpWellShape,
+            depth = 2.dp,
+            blurRadius = 4.dp,
+            neu = neu
+          )
+          .padding(4.dp)
+      ) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          Box(
+            modifier = Modifier
+              .weight(1f)
+              .height(32.dp)
+              .neumorphicExtruded(
+                shape = IosSharpButtonShape,
+                elevation = 2.dp,
+                blurRadius = 4.dp,
+                accentTint = neu.primaryAccent,
+                accentTintAlpha = 0.06f,
+                borderAlpha = 0.34f,
+                neu = neu
+              )
+              .clickable {
+                GitHubAppUpdaterService.markUpdateDownloadedAndOpenUrl(
+                  context = context,
+                  apkOrReleaseUrl = resolvedRepoUrl
+                )
+              }
+              .testTag("open_github_repo_web_btn"),
+            contentAlignment = Alignment.Center
+          ) {
+            Text(
+              text = "GitHub Page ↗",
+              fontFamily = JetBrainsMonoFontFamily,
+              fontSize = 10.sp,
+              fontWeight = FontWeight.ExtraBold,
+              color = neu.primaryAccent,
+              maxLines = 1,
+              softWrap = false
+            )
+          }
+
+          Box(
+            modifier = Modifier
+              .weight(1f)
+              .height(32.dp)
+              .neumorphicExtruded(
+                shape = IosSharpButtonShape,
+                elevation = 2.dp,
+                blurRadius = 4.dp,
+                accentTint = EmeraldOptimal,
+                accentTintAlpha = 0.07f,
+                borderAlpha = 0.36f,
+                neu = neu
+              )
+              .clickable {
+                GitHubAppUpdaterService.markUpdateDownloadedAndOpenUrl(
+                  context = context,
+                  apkOrReleaseUrl = resolvedReleasesUrl
+                )
+              }
+              .testTag("open_github_releases_web_btn"),
+            contentAlignment = Alignment.Center
+          ) {
+            Text(
+              text = "Releases ↗",
+              fontFamily = JetBrainsMonoFontFamily,
+              fontSize = 10.sp,
+              fontWeight = FontWeight.ExtraBold,
+              color = EmeraldOptimal,
+              maxLines = 1,
+              softWrap = false
+            )
+          }
+
+          Box(
+            modifier = Modifier
+              .weight(1f)
+              .height(32.dp)
+              .neumorphicExtruded(
+                shape = IosSharpButtonShape,
+                elevation = 2.dp,
+                blurRadius = 4.dp,
+                accentTint = neu.secondaryAccent,
+                accentTintAlpha = 0.07f,
+                borderAlpha = 0.36f,
+                neu = neu
+              )
+              .clickable {
+                GitHubAppUpdaterService.markUpdateDownloadedAndOpenUrl(
+                  context = context,
+                  apkOrReleaseUrl = resolvedActionsUrl
+                )
+              }
+              .testTag("open_github_actions_web_btn"),
+            contentAlignment = Alignment.Center
+          ) {
+            Text(
+              text = "APK Actions ↗",
+              fontFamily = JetBrainsMonoFontFamily,
+              fontSize = 10.sp,
+              fontWeight = FontWeight.ExtraBold,
+              color = neu.secondaryAccent,
+              maxLines = 1,
+              softWrap = false
+            )
+          }
+        }
+      }
+
+      // Secondary Bar: Configure GitHub Repo Coordinates
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -2981,41 +3281,16 @@ private fun GitHubOtaAppUpdateCard(
             .testTag("toggle_github_repo_config_btn")
         ) {
           Text(
-            text = if (showRepoConfigFields) "Hide GitHub Repo Settings" else "Configure GitHub Repo ($ghOwner)",
+            text = if (showRepoConfigFields) {
+              "Hide GitHub Repo Settings"
+            } else {
+              "Configure GitHub Repo (${if (activeRepo.isNotBlank()) "$activeOwner/$activeRepo" else activeOwner})"
+            },
             style = MaterialTheme.typography.labelSmall,
             color = neu.secondaryAccent,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
           )
-        }
-
-        val checkForReleasePage = latestCheckResult
-        if (checkForReleasePage != null && checkForReleasePage.releasePageUrl.isNotBlank()) {
-          Box(
-            modifier = Modifier
-              .neumorphicInset(
-                shape = IosSharpBadgeShape,
-                depth = 2.dp,
-                blurRadius = 4.dp,
-                borderColor = neu.primaryAccent.copy(alpha = 0.35f),
-                neu = neu
-              )
-              .clickable {
-                GitHubAppUpdaterService.markUpdateDownloadedAndOpenUrl(
-                  context = context,
-                  apkOrReleaseUrl = checkForReleasePage.releasePageUrl
-                )
-              }
-              .testTag("open_github_releases_web_btn")
-          ) {
-            Text(
-              text = "Open GitHub Releases ↗",
-              style = MaterialTheme.typography.labelSmall,
-              color = neu.primaryAccent,
-              fontWeight = FontWeight.Bold,
-              modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-            )
-          }
         }
       }
 
@@ -3025,46 +3300,82 @@ private fun GitHubOtaAppUpdateCard(
           modifier = Modifier.fillMaxWidth()
         ) {
           Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
-              value = ghOwner,
-              onValueChange = { newVal ->
-                ghOwner = newVal.trim()
-                GitHubAppUpdaterService.saveGitHubCoordinates(context, ghOwner, ghRepo, ghBranch)
-              },
-              label = { Text("GitHub Owner / Username") },
-              singleLine = true,
-              shape = IosSharpButtonShape,
+            Box(
               modifier = Modifier
                 .weight(1f)
-                .testTag("github_owner_input")
-            )
-            OutlinedTextField(
-              value = ghBranch,
-              onValueChange = { newVal ->
-                ghBranch = newVal.trim()
-                GitHubAppUpdaterService.saveGitHubCoordinates(context, ghOwner, ghRepo, ghBranch)
-              },
-              label = { Text("Branch") },
-              singleLine = true,
-              shape = IosSharpButtonShape,
+                .neumorphicInset(shape = IosSharpWellShape, depth = 3.dp, blurRadius = 6.dp, neu = neu)
+            ) {
+              OutlinedTextField(
+                value = ghOwner,
+                onValueChange = { newVal ->
+                  ghOwner = newVal.trim()
+                  GitHubAppUpdaterService.saveGitHubCoordinates(context, ghOwner, ghRepo, ghBranch)
+                },
+                label = { Text("GitHub Owner / Username") },
+                singleLine = true,
+                shape = IosSharpWellShape,
+                colors = OutlinedTextFieldDefaults.colors(
+                  focusedBorderColor = neu.primaryAccent.copy(alpha = 0.55f),
+                  unfocusedBorderColor = Color.Transparent,
+                  focusedContainerColor = Color.Transparent,
+                  unfocusedContainerColor = Color.Transparent
+                ),
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .testTag("github_owner_input")
+              )
+            }
+            Box(
               modifier = Modifier
                 .weight(0.7f)
-                .testTag("github_branch_input")
-            )
+                .neumorphicInset(shape = IosSharpWellShape, depth = 3.dp, blurRadius = 6.dp, neu = neu)
+            ) {
+              OutlinedTextField(
+                value = ghBranch,
+                onValueChange = { newVal ->
+                  ghBranch = newVal.trim()
+                  GitHubAppUpdaterService.saveGitHubCoordinates(context, ghOwner, ghRepo, ghBranch)
+                },
+                label = { Text("Branch") },
+                singleLine = true,
+                shape = IosSharpWellShape,
+                colors = OutlinedTextFieldDefaults.colors(
+                  focusedBorderColor = neu.primaryAccent.copy(alpha = 0.55f),
+                  unfocusedBorderColor = Color.Transparent,
+                  focusedContainerColor = Color.Transparent,
+                  unfocusedContainerColor = Color.Transparent
+                ),
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .testTag("github_branch_input")
+              )
+            }
           }
-          OutlinedTextField(
-            value = ghRepo,
-            onValueChange = { newVal ->
-              ghRepo = newVal.trim()
-              GitHubAppUpdaterService.saveGitHubCoordinates(context, ghOwner, ghRepo, ghBranch)
-            },
-            label = { Text("Repository Name (leave blank to auto-detect latest repo)") },
-            singleLine = true,
-            shape = IosSharpButtonShape,
+          Box(
             modifier = Modifier
               .fillMaxWidth()
-              .testTag("github_repo_input")
-          )
+              .neumorphicInset(shape = IosSharpWellShape, depth = 3.dp, blurRadius = 6.dp, neu = neu)
+          ) {
+            OutlinedTextField(
+              value = ghRepo,
+              onValueChange = { newVal ->
+                ghRepo = newVal.trim()
+                GitHubAppUpdaterService.saveGitHubCoordinates(context, ghOwner, ghRepo, ghBranch)
+              },
+              label = { Text("Repository Name (leave blank to auto-detect latest repo)") },
+              singleLine = true,
+              shape = IosSharpWellShape,
+              colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = neu.primaryAccent.copy(alpha = 0.55f),
+                unfocusedBorderColor = Color.Transparent,
+                focusedContainerColor = Color.Transparent,
+                unfocusedContainerColor = Color.Transparent
+              ),
+              modifier = Modifier
+                .fillMaxWidth()
+                .testTag("github_repo_input")
+            )
+          }
 
           Row(
             modifier = Modifier

@@ -270,6 +270,7 @@ object TnHolidayRemoteConfigService {
     val nowMillis = System.currentTimeMillis()
     val entities = mutableListOf<TnHolidayEntity>()
     val summaries = mutableListOf<String>()
+    val seenKeys = mutableSetOf<String>()
 
     runCatching {
       val trimmed = rawJson.trim()
@@ -298,6 +299,9 @@ object TnHolidayRemoteConfigService {
           "monthNameTamil",
           parsedDate.month.getDisplayName(TextStyle.FULL, Locale.ENGLISH)
         )
+
+        val dedupeKey = "${dateIso}_$isRestricted"
+        if (!seenKeys.add(dedupeKey)) continue
 
         val domainItem = TnHolidayItem(
           dateIso = dateIso,
@@ -358,32 +362,32 @@ object TnHolidayRemoteConfigService {
   {
     "dateIso": "2026-11-08",
     "dayOfWeek": "Sunday",
-    "nameEnglish": "Deepavali (TN Govt Public Holiday)",
-    "nameTamil": "தீபாவளி பண்டிகை",
+    "nameEnglish": "Deepavali",
+    "nameTamil": "தீபாவளி",
     "isRestrictedHoliday": false,
     "monthNameTamil": "நவம்பர்"
   },
   {
     "dateIso": "2026-12-25",
     "dayOfWeek": "Friday",
-    "nameEnglish": "Christmas (TN Govt Public Holiday)",
-    "nameTamil": "கிறிஸ்துமஸ் பண்டிகை",
+    "nameEnglish": "Christmas",
+    "nameTamil": "கிறிஸ்துமஸ்",
     "isRestrictedHoliday": false,
     "monthNameTamil": "டிசம்பர்"
   },
   {
-    "dateIso": "2027-01-15",
-    "dayOfWeek": "Friday",
-    "nameEnglish": "Thai Pongal 2027 (TN Govt Public Holiday)",
-    "nameTamil": "தைப் பொங்கல் 2027",
+    "dateIso": "2027-01-14",
+    "dayOfWeek": "Thursday",
+    "nameEnglish": "Pongal",
+    "nameTamil": "பொங்கல்",
     "isRestrictedHoliday": false,
     "monthNameTamil": "ஜனவரி"
   },
   {
     "dateIso": "2027-03-29",
     "dayOfWeek": "Monday",
-    "nameEnglish": "Bannari Amman Kundam Festival 2027 (Erode Collectorate Local Holiday)",
-    "nameTamil": "பண்ணாரி அம்மன் குண்டம் திருவிழா 2027 (ஈரோடு உள்ளூர் விடுமுறை)",
+    "nameEnglish": "Bannari Amman Festival (Erode Local RH)",
+    "nameTamil": "பண்ணாரி அம்மன் குண்டம் திருவிழா",
     "isRestrictedHoliday": true,
     "monthNameTamil": "மார்ச்"
   }

@@ -132,14 +132,16 @@ fun EnterpriseSubTabSwitcher(
 ) {
   val neu = com.example.ui.theme.LocalNeumorphicColors.current
   val useEqualWeightDistribution = tabs.size in 1..4
+  val stadiumShape = RoundedCornerShape(50)
+  val softBadgeBg = if (neu.isDark) Color(0xFF213147) else Color(0xFFCED8EA)
 
   Box(
     modifier = modifier
       .fillMaxWidth()
       .neumorphicInset(
-        shape = IosSharpWellShape,
-        depth = 3.dp,
-        blurRadius = 6.dp,
+        shape = stadiumShape,
+        depth = 4.2.dp,
+        blurRadius = 8.5.dp,
         neu = neu
       )
   ) {
@@ -159,7 +161,6 @@ fun EnterpriseSubTabSwitcher(
     ) {
       tabs.forEach { tab ->
         val isSelected = tab.index == selectedIndex
-        val activeAccent = tab.accentColor
 
         Box(
           modifier = Modifier
@@ -168,16 +169,14 @@ fun EnterpriseSubTabSwitcher(
             .then(
               if (isSelected) {
                 Modifier.neumorphicExtruded(
-                  shape = IosSharpButtonShape,
-                  elevation = 3.2.dp,
-                  blurRadius = 6.5.dp,
-                  accentTint = activeAccent,
-                  accentTintAlpha = 0.12f,
-                  borderAlpha = 0.48f,
+                  shape = stadiumShape,
+                  elevation = 3.8.dp,
+                  blurRadius = 7.5.dp,
+                  surfaceColor = neu.surfaceRaised,
                   neu = neu
                 )
               } else {
-                Modifier.clip(IosSharpButtonShape)
+                Modifier.clip(stadiumShape)
               }
             )
             .clickable { onSelectTab(tab.index) }
@@ -185,26 +184,18 @@ fun EnterpriseSubTabSwitcher(
           contentAlignment = Alignment.Center
         ) {
           Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp)
           ) {
-            Box(
-              modifier = Modifier
-                .size(width = 6.dp, height = 6.dp)
-                .clip(IosSharpMicroShape)
-                .background(
-                  if (isSelected) activeAccent else neu.textSecondary.copy(alpha = 0.42f)
-                )
-            )
             Text(
               text = tab.title,
-              style = MaterialTheme.typography.labelLarge,
-              fontSize = 11.sp,
-              lineHeight = 13.5.sp,
+              fontFamily = JetBrainsMonoFontFamily,
+              fontSize = 11.5.sp,
+              lineHeight = 14.sp,
               letterSpacing = (-0.15).sp,
               fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
-              color = if (isSelected) neu.textPrimary else neu.textSecondary,
+              color = if (isSelected) neu.primaryAccent else neu.textPrimary.copy(alpha = 0.78f),
               maxLines = 1,
               softWrap = false,
               overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
@@ -212,10 +203,10 @@ fun EnterpriseSubTabSwitcher(
             if (!tab.badge.isNullOrBlank()) {
               Box(
                 modifier = Modifier
-                  .clip(IosSharpMicroShape)
+                  .clip(RoundedCornerShape(8.dp))
                   .background(
-                    if (isSelected) activeAccent
-                    else neu.darkShadow.copy(alpha = 0.20f)
+                    if (isSelected) softBadgeBg
+                    else neu.darkShadow.copy(alpha = 0.22f)
                   )
               ) {
                 Text(
@@ -225,10 +216,10 @@ fun EnterpriseSubTabSwitcher(
                   lineHeight = 10.sp,
                   letterSpacing = 0.2.sp,
                   fontWeight = FontWeight.ExtraBold,
-                  color = if (isSelected) Color.White else neu.textSecondary,
+                  color = if (isSelected) neu.primaryAccent else neu.textSecondary,
                   maxLines = 1,
                   softWrap = false,
-                  modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+                  modifier = Modifier.padding(horizontal = 5.5.dp, vertical = 2.dp)
                 )
               }
             }
@@ -598,14 +589,14 @@ fun GlobalLedgerSearchAndFilterCard(
   modifier: Modifier = Modifier
 ) {
   val neu = LocalNeumorphicColors.current
+  val stadiumShape = RoundedCornerShape(50)
   Box(
     modifier = modifier
       .fillMaxWidth()
       .neumorphicExtruded(
-        shape = IosSharpCardShape,
-        elevation = 4.5.dp,
-        blurRadius = 9.dp,
-        borderAlpha = 0.25f,
+        shape = RoundedCornerShape(24.dp),
+        elevation = 6.dp,
+        blurRadius = 12.dp,
         neu = neu
       )
       .testTag("global_ledger_search_card")
@@ -614,15 +605,16 @@ fun GlobalLedgerSearchAndFilterCard(
       modifier = Modifier
         .fillMaxWidth()
         .padding(14.dp),
-      verticalArrangement = Arrangement.spacedBy(10.dp)
+      verticalArrangement = Arrangement.spacedBy(11.dp)
     ) {
+      // 1. Carved 3D Stadium Search Trough (Matching Screenshot 4 top well)
       Box(
         modifier = Modifier
           .fillMaxWidth()
           .neumorphicInset(
-            shape = IosSharpWellShape,
-            depth = 3.dp,
-            blurRadius = 6.dp,
+            shape = stadiumShape,
+            depth = 4.2.dp,
+            blurRadius = 8.5.dp,
             neu = neu
           )
       ) {
@@ -632,7 +624,7 @@ fun GlobalLedgerSearchAndFilterCard(
           placeholder = {
             Text(
               text = "Search date, Pongal, Univ Exam, Order Ref, FN/AN...",
-              fontSize = 12.sp
+              fontSize = 12.5.sp
             )
           },
           leadingIcon = {
@@ -640,7 +632,7 @@ fun GlobalLedgerSearchAndFilterCard(
               imageVector = Icons.Default.Search,
               contentDescription = "Search Ledger",
               tint = neu.primaryAccent,
-              modifier = Modifier.size(18.dp)
+              modifier = Modifier.size(19.dp)
             )
           },
           trailingIcon = {
@@ -655,9 +647,9 @@ fun GlobalLedgerSearchAndFilterCard(
             }
           },
           singleLine = true,
-          shape = IosSharpWellShape,
+          shape = stadiumShape,
           colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = neu.primaryAccent.copy(alpha = 0.55f),
+            focusedBorderColor = neu.primaryAccent.copy(alpha = 0.45f),
             unfocusedBorderColor = Color.Transparent,
             focusedContainerColor = Color.Transparent,
             unfocusedContainerColor = Color.Transparent
@@ -668,49 +660,56 @@ fun GlobalLedgerSearchAndFilterCard(
         )
       }
 
-      Row(
+      // 2. Carved 3D Stadium Scope & Quick-Filter Track (Matching Screenshot 4 bottom stadium rail)
+      Box(
         modifier = Modifier
           .fillMaxWidth()
-          .horizontalScroll(rememberScrollState())
-          .padding(vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically
-      ) {
-        SearchQuickTogglePill(
-          label = if (searchAllYears) "Scope: All Years (2023–2027)" else "Scope: Selected Year Only",
-          isActive = searchAllYears,
-          accent = EmeraldOptimal,
-          onClick = onToggleSearchAllYears
-        )
-        SearchQuickTogglePill(
-          label = "½ Day (FN/AN) Only",
-          isActive = onlyHalfDays,
-          accent = BadgeClGreen,
-          onClick = onToggleOnlyHalfDays
-        )
-        SearchQuickTogglePill(
-          label = "Paired / Cert Ref",
-          isActive = onlyPairedOrRef,
-          accent = BadgeColCyan,
-          onClick = onToggleOnlyPairedOrRef
-        )
-        Box(
-          modifier = Modifier
-            .neumorphicInset(
-              shape = IosSharpBadgeShape,
-              depth = 2.dp,
-              blurRadius = 4.dp,
-              neu = neu
-            )
-        ) {
-          Text(
-            text = "$resultCount MATCHES",
-            fontFamily = JetBrainsMonoFontFamily,
-            fontSize = 9.sp,
-            fontWeight = FontWeight.Bold,
-            color = neu.textSecondary,
-            modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp)
+          .neumorphicInset(
+            shape = stadiumShape,
+            depth = 4.dp,
+            blurRadius = 8.dp,
+            neu = neu
           )
+          .padding(5.dp)
+      ) {
+        Row(
+          modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          SearchQuickTogglePill(
+            label = if (searchAllYears) "All Years ('23–'27)" else "Selected Year",
+            isActive = searchAllYears,
+            accent = neu.primaryAccent,
+            onClick = onToggleSearchAllYears
+          )
+          SearchQuickTogglePill(
+            label = "½ Day (FN/AN)",
+            isActive = onlyHalfDays,
+            accent = neu.primaryAccent,
+            onClick = onToggleOnlyHalfDays
+          )
+          SearchQuickTogglePill(
+            label = "Paired GH / Ref",
+            isActive = onlyPairedOrRef,
+            accent = neu.primaryAccent,
+            onClick = onToggleOnlyPairedOrRef
+          )
+          Box(
+            modifier = Modifier
+              .clip(stadiumShape)
+              .padding(horizontal = 10.dp, vertical = 7.dp)
+          ) {
+            Text(
+              text = "$resultCount MATCHES",
+              fontFamily = JetBrainsMonoFontFamily,
+              fontSize = 10.sp,
+              fontWeight = FontWeight.ExtraBold,
+              color = neu.textSecondary
+            )
+          }
         }
       }
     }
@@ -725,41 +724,36 @@ private fun SearchQuickTogglePill(
   onClick: () -> Unit
 ) {
   val neu = LocalNeumorphicColors.current
+  val stadiumShape = RoundedCornerShape(50)
   Box(
     modifier = Modifier
+      .defaultMinSize(minHeight = 34.dp)
       .then(
         if (isActive) {
-          Modifier.neumorphicInset(
-            shape = IosSharpBadgeShape,
-            depth = 2.dp,
-            blurRadius = 4.dp,
-            accentTint = accent,
-            accentTintAlpha = 0.14f,
-            borderColor = accent.copy(alpha = 0.55f),
+          Modifier.neumorphicExtruded(
+            shape = stadiumShape,
+            elevation = 3.5.dp,
+            blurRadius = 7.dp,
+            surfaceColor = neu.surfaceRaised,
             neu = neu
           )
         } else {
-          Modifier.neumorphicExtruded(
-            shape = IosSharpBadgeShape,
-            elevation = 2.dp,
-            blurRadius = 4.dp,
-            borderAlpha = 0.20f,
-            neu = neu
-          )
+          Modifier.clip(stadiumShape)
         }
       )
-      .clickable { onClick() }
+      .clickable { onClick() },
+    contentAlignment = Alignment.Center
   ) {
     Text(
       text = label,
       fontFamily = JetBrainsMonoFontFamily,
-      fontSize = 10.sp,
-      lineHeight = 12.sp,
-      fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
-      color = if (isActive) accent else neu.textSecondary,
+      fontSize = 11.sp,
+      lineHeight = 13.sp,
+      fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.SemiBold,
+      color = if (isActive) accent else neu.textPrimary.copy(alpha = 0.78f),
       maxLines = 1,
       softWrap = false,
-      modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp)
+      modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
     )
   }
 }
