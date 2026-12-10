@@ -159,6 +159,9 @@ class LeaveViewModel(
   private val _expiredGhUndoBackup = MutableStateFlow<ExpiredGhUndoBackup?>(null)
   val expiredGhUndoBackup: StateFlow<ExpiredGhUndoBackup?> = _expiredGhUndoBackup.asStateFlow()
 
+  private val _appliedBridgeUndoBackup = MutableStateFlow<AppliedBridgeUndoBackup?>(null)
+  val appliedBridgeUndoBackup: StateFlow<AppliedBridgeUndoBackup?> = _appliedBridgeUndoBackup.asStateFlow()
+
   val leaveWorkflowsByRecordId: StateFlow<Map<String, LeaveWorkflowMeta>> =
     repository.observeLeaveWorkflows(currentUserId)
       .stateIn(
@@ -1013,11 +1016,31 @@ class LeaveViewModel(
     }
   }
 
+  private data class BridgeApplyBatchOutcome(
+    val addedPrimaryDays: Int,
+    val createdRecordIds: List<String>,
+    val modifiedGhOriginals: List<LeaveRecord>
+  )
+
   fun applyPortfolioToLedger(recs: List<AiLeaveRecommendation>) {
     if (recs.isEmpty()) return
     viewModelScope.launch {
+      val allCreatedIds = mutableListOf<String>()
+      val allModifiedGh = mutableListOf<LeaveRecord>()
+      var totalAddedDays = 0
       recs.forEach { rec ->
-        applySmartBridgeInternal(rec.toSmartLeaveBridge(), silentBanner = true)
+        val outcome = applySmartBridgeInternal(rec.toSmartLeaveBridge(), silentBanner = true)
+        totalAddedDays += outcome.addedPrimaryDays
+        allCreatedIds.addAll(outcome.createdRecordIds)
+        allModifiedGh.addAll(outcome.modifiedGhOriginals)
+      }
+      if (allCreatedIds.isNotEmpty()) {
+        _appliedBridgeUndoBackup.value = AppliedBridgeUndoBackup(
+          eventId = System.currentTimeMillis(),
+          createdRecordIds = allCreatedIds.distinct(),
+          modifiedGhOriginals = allModifiedGh.distinctBy { it.id },
+          snackbarMessage = "Applied $totalAddedDays leave day(s) across ${recs.size} portfolio plan(s)"
+        )
       }
       _statusBanner.value = "Applied ${recs.size} selected portfolio leave plan(s) to your Firestore Ledger!"
     }
@@ -1025,14 +1048,49 @@ class LeaveViewModel(
 
   fun applySmartBridgeToLedger(bridge: SmartLeaveBridge) {
     viewModelScope.launch {
-      applySmartBridgeInternal(bridge, silentBanner = false)
+      val outcome = applySmartBridgeInternal(bridge, silentBanner = false)
+      if (outcome.createdRecordIds.isNotEmpty()) {
+        _appliedBridgeUndoBackup.value = AppliedBridgeUndoBackup(
+          eventId = System.currentTimeMillis(),
+          createdRecordIds = outcome.createdRecordIds.distinct(),
+          modifiedGhOriginals = outcome.modifiedGhOriginals.distinctBy { it.id },
+          snackbarMessage = "Applied ${outcome.addedPrimaryDays} leave day(s) for '${bridge.title}'"
+        )
+      }
+    }
+  }
+
+  fun undoAppliedBridge() {
+    val backup = _appliedBridgeUndoBackup.value ?: return
+    _appliedBridgeUndoBackup.value = null
+    viewModelScope.launch {
+      var removed = 0
+      backup.createdRecordIds.forEach { id ->
+        if (repository.deleteLeaveRecord(id).isSuccess) {
+          removed++
+        }
+      }
+      backup.modifiedGhOriginals.forEach { origGh ->
+        repository.updateLeaveRecord(origGh)
+      }
+      _statusBanner.value = if (removed > 0) {
+        "Undid applied bridge — removed $removed ledger entr${if (removed == 1) "y" else "ies"}."
+      } else {
+        "Applied bridge entries were already removed."
+      }
+    }
+  }
+
+  fun dismissAppliedBridgeUndo(eventId: Long) {
+    if (_appliedBridgeUndoBackup.value?.eventId == eventId) {
+      _appliedBridgeUndoBackup.value = null
     }
   }
 
   private suspend fun applySmartBridgeInternal(
     bridge: SmartLeaveBridge,
     silentBanner: Boolean
-  ) {
+  ): BridgeApplyBatchOutcome {
     val isoRegex = Regex("""^\d{4}-\d{2}-\d{2}$""")
     val currentSuccess = uiState.value as? LeaveUiState.Success
     val unusedGhQueue = currentSuccess?.colGhAuditAllYears?.unusedGhRecords
@@ -1045,6 +1103,8 @@ class LeaveViewModel(
     var lastAddedYear: Long? = null
     val appliedDateSet = mutableSetOf<String>()
     val realizedVirtualWorkDates = mutableSetOf<String>()
+    val createdIds = mutableListOf<String>()
+    val modifiedGhOriginals = mutableListOf<LeaveRecord>()
     val existingGhDates = currentSuccess?.allRecords
       ?.filter { it.category == LeaveCategory.GH_WORKED }
       ?.map { it.dateIso }
@@ -1069,6 +1129,7 @@ class LeaveViewModel(
               added++
               lastAddedYear = year
               appliedDateSet.add(cleanDate)
+              res.getOrNull()?.takeIf { it.isNotBlank() }?.let { createdIds.add(it) }
             } else {
               skippedDuplicates++
             }
@@ -1095,8 +1156,9 @@ class LeaveViewModel(
                 added++
                 lastAddedYear = year
                 appliedDateSet.add(cleanDate)
+                res.getOrNull()?.takeIf { it.isNotBlank() }?.let { createdIds.add(it) }
                 if (isoRegex.matches(virtualDutyDate) && virtualDutyDate !in existingGhDates) {
-                  repository.addLeaveRecord(
+                  val ghRes = repository.addLeaveRecord(
                     leaveType = "GH_WORKED",
                     dateIso = virtualDutyDate,
                     year = dutyYear,
@@ -1104,10 +1166,11 @@ class LeaveViewModel(
                     notes = "Planned Holiday Work Duty (${bridge.title}) paired with COL $cleanDate",
                     highlightStatus = "VERIFIED_GREEN"
                   )
+                  ghRes.getOrNull()?.takeIf { it.isNotBlank() }?.let { createdIds.add(it) }
                   existingGhDates.add(virtualDutyDate)
                 }
                 if (isoRegex.matches(virtualDutyDate)) {
-                  repository.addLeaveRecord(
+                  val inLieuRes = repository.addLeaveRecord(
                     leaveType = "IN_LIEU",
                     dateIso = virtualDutyDate,
                     year = dutyYear,
@@ -1115,6 +1178,7 @@ class LeaveViewModel(
                     notes = "In Lieu of Planned Work Duty ($virtualDutyDate) for AI Bridge COL $cleanDate",
                     highlightStatus = "VERIFIED_GREEN"
                   )
+                  inLieuRes.getOrNull()?.takeIf { it.isNotBlank() }?.let { createdIds.add(it) }
                   realizedVirtualWorkDates.add(virtualDutyDate)
                 }
               } else {
@@ -1154,10 +1218,12 @@ class LeaveViewModel(
                 added++
                 lastAddedYear = year
                 appliedDateSet.add(cleanDate)
+                res.getOrNull()?.takeIf { it.isNotBlank() }?.let { createdIds.add(it) }
                 if (fifoGh != null) {
                   unusedGhQueue.remove(fifoGh)
+                  modifiedGhOriginals.add(fifoGh)
                   // Cross-year integrity: IN_LIEU keeps the GH Worked year so COL/In-Lieu audit balances cleanly across 2026->2027
-                  repository.addLeaveRecord(
+                  val inLieuRes = repository.addLeaveRecord(
                     leaveType = "IN_LIEU",
                     dateIso = fifoGh.dateIso,
                     year = fifoGh.year,
@@ -1165,6 +1231,7 @@ class LeaveViewModel(
                     notes = "In Lieu of GH Worked (${fifoGh.dateIso}) for AI Bridge COL $cleanDate",
                     highlightStatus = "VERIFIED_GREEN"
                   )
+                  inLieuRes.getOrNull()?.takeIf { it.isNotBlank() }?.let { createdIds.add(it) }
                   repository.updateLeaveRecord(
                     fifoGh.copy(
                       pairedDateIso = cleanDate,
@@ -1193,6 +1260,7 @@ class LeaveViewModel(
               added++
               lastAddedYear = year
               appliedDateSet.add(cleanDate)
+              res.getOrNull()?.takeIf { it.isNotBlank() }?.let { createdIds.add(it) }
             } else {
               skippedDuplicates++
             }
@@ -1213,6 +1281,7 @@ class LeaveViewModel(
               added++
               lastAddedYear = year
               appliedDateSet.add(cleanDate)
+              res.getOrNull()?.takeIf { it.isNotBlank() }?.let { createdIds.add(it) }
             } else {
               skippedDuplicates++
             }
@@ -1236,6 +1305,7 @@ class LeaveViewModel(
               added++
               lastAddedYear = year
               appliedDateSet.add(cleanDate)
+              res.getOrNull()?.takeIf { it.isNotBlank() }?.let { createdIds.add(it) }
             } else {
               skippedDuplicates++
             }
@@ -1285,6 +1355,11 @@ class LeaveViewModel(
           "⛔ Duplicate Guard: All leave dates in '${bridge.title}' are already booked in your ledger."
       }
     }
+    return BridgeApplyBatchOutcome(
+      addedPrimaryDays = added,
+      createdRecordIds = createdIds,
+      modifiedGhOriginals = modifiedGhOriginals
+    )
   }
 
   fun commitBuilderDraftToLedger(draftBlocks: Map<String, LeaveCategory>) {
@@ -1862,5 +1937,12 @@ data class ExpiredGhUndoBackup(
   val eventId: Long,
   val deletedRecords: List<LeaveRecord>,
   val deletedWorkflows: List<LeaveWorkflowMeta>,
+  val snackbarMessage: String
+)
+
+data class AppliedBridgeUndoBackup(
+  val eventId: Long,
+  val createdRecordIds: List<String>,
+  val modifiedGhOriginals: List<LeaveRecord>,
   val snackbarMessage: String
 )

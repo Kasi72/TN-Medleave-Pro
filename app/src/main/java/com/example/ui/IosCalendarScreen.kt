@@ -4,7 +4,9 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -30,6 +33,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.EventAvailable
@@ -41,6 +45,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -52,6 +57,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -97,7 +106,7 @@ fun IosCalendarTabScreen(
   state: LeaveUiState.Success,
   onSelectYear: (Long) -> Unit,
   onQuickLogLeave: (leaveType: String, dateIso: String, notes: String) -> Unit,
-  onOpenFullAddDialog: () -> Unit,
+  onOpenFullAddDialog: (prefilledDateIso: String?) -> Unit,
   onCommitDraftLeaves: (Map<String, LeaveCategory>) -> Unit = {},
   holidaySyncStatus: com.example.domain.HolidaySyncStatus? = null,
   onTriggerHolidaySync: (String) -> Unit = {},
@@ -113,24 +122,38 @@ fun IosCalendarTabScreen(
   onAddDutyShift: (String, com.example.data.DutyShiftType, String) -> Unit = { _, _, _ -> },
   onAddRecurringWeeklyShift: (Int, Int, java.time.DayOfWeek, com.example.data.DutyShiftType, String) -> Unit = { _, _, _, _, _ -> },
   onDeleteDutyShift: (String) -> Unit = {},
-  onClaimGhCol: (com.example.domain.GhColCaptureCandidate) -> Unit = {}
+  onClaimGhCol: (com.example.domain.GhColCaptureCandidate) -> Unit = {},
+  scrollToTopTrigger: Int = 0
 ) {
+  val todayDate = remember { LocalDate.now() }
+  val todayIso = remember(todayDate) { todayDate.toString() }
+  val calendarHaptics = LocalHapticFeedback.current
+  val monthGridListState = rememberLazyListState()
+  LaunchedEffect(scrollToTopTrigger) {
+    if (scrollToTopTrigger > 0) {
+      monthGridListState.animateScrollToItem(0)
+    }
+  }
   var currentMonthValue by rememberSaveable(state.selectedYear) {
     mutableIntStateOf(
-      when (state.selectedYear) {
-        2026L -> 11
-        2027L -> 1
-        else -> 10
+      if (state.selectedYear == todayDate.year.toLong()) {
+        todayDate.monthValue
+      } else if (state.selectedYear == 2027L) {
+        1
+      } else {
+        todayDate.monthValue
       }
     )
   }
   var selectedDateIso by rememberSaveable(state.selectedYear, currentMonthValue) {
-    val defaultDay = when {
-      state.selectedYear == 2026L && currentMonthValue == 11 -> "08"
-      state.selectedYear == 2027L && currentMonthValue == 1 -> "14"
-      else -> "15"
+    val targetYm = YearMonth.of(state.selectedYear.toInt(), currentMonthValue.coerceIn(1, 12))
+    val defaultDate = if (state.selectedYear == todayDate.year.toLong() && currentMonthValue == todayDate.monthValue) {
+      todayDate.toString()
+    } else {
+      val clampedDay = if (state.selectedYear == 2027L && currentMonthValue == 1) 14 else 1
+      LocalDate.of(targetYm.year, targetYm.monthValue, clampedDay.coerceAtMost(targetYm.lengthOfMonth())).toString()
     }
-    mutableStateOf(String.format("%04d-%02d-%s", state.selectedYear, currentMonthValue, defaultDay))
+    mutableStateOf(defaultDate)
   }
   var calendarSubMode by rememberSaveable(initialSubMode) { mutableIntStateOf(initialSubMode) }
 
@@ -469,6 +492,7 @@ fun IosCalendarTabScreen(
       }
       else -> {
         LazyColumn(
+          state = monthGridListState,
           modifier = Modifier
             .fillMaxSize()
             .testTag("ios_calendar_lazy_list"),
@@ -503,7 +527,7 @@ fun IosCalendarTabScreen(
             }
           }
 
-          // 2. Main Neumorphic Bento Squircle Calendar Card
+          // 2. Main Neumorphic Bento Squircle Calendar Card (Supports Horizontal Swipe to Flip Months)
           item {
             val neu = LocalNeumorphicColors.current
             val goldText = if (neu.isDark) Color(0xFFFDE68A) else Color(0xFFB45309)
@@ -516,6 +540,36 @@ fun IosCalendarTabScreen(
             Box(
               modifier = Modifier
                 .fillMaxWidth()
+                .pointerInput(currentMonthValue, state.selectedYear) {
+                  var totalDragX = 0f
+                  detectHorizontalDragGestures(
+                    onDragStart = { totalDragX = 0f },
+                    onHorizontalDrag = { _, dragAmount -> totalDragX += dragAmount },
+                    onDragEnd = {
+                      if (totalDragX < -90f) {
+                        // Swipe left -> Next Month
+                        if (currentMonthValue < 12) {
+                          calendarHaptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                          currentMonthValue += 1
+                        } else if (state.selectedYear < 2027L) {
+                          calendarHaptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                          onSelectYear(state.selectedYear + 1)
+                          currentMonthValue = 1
+                        }
+                      } else if (totalDragX > 90f) {
+                        // Swipe right -> Previous Month
+                        if (currentMonthValue > 1) {
+                          calendarHaptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                          currentMonthValue -= 1
+                        } else if (state.selectedYear > 2023L) {
+                          calendarHaptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                          onSelectYear(state.selectedYear - 1)
+                          currentMonthValue = 12
+                        }
+                      }
+                    }
+                  )
+                }
                 .neumorphicExtruded(
                   shape = IosSharpHeroShape,
                   elevation = 6.dp,
@@ -579,9 +633,17 @@ fun IosCalendarTabScreen(
                           neu = neu
                         )
                         .clickable {
-                          onSelectYear(2026L)
-                          currentMonthValue = 11
-                          selectedDateIso = "2026-11-08"
+                          val now = LocalDate.now()
+                          val supportedYr = now.year.toLong().coerceIn(2023L, 2027L)
+                          val clampedYm = YearMonth.of(supportedYr.toInt(), now.monthValue)
+                          val targetDate = LocalDate.of(
+                            clampedYm.year,
+                            clampedYm.monthValue,
+                            now.dayOfMonth.coerceAtMost(clampedYm.lengthOfMonth())
+                          )
+                          onSelectYear(supportedYr)
+                          currentMonthValue = targetDate.monthValue
+                          selectedDateIso = targetDate.toString()
                         }
                         .padding(horizontal = 10.dp)
                         .testTag("calendar_today_quick_jump"),
@@ -763,11 +825,13 @@ fun IosCalendarTabScreen(
                           val isSunday = colIdx == 0
                           val isSaturday = colIdx == 6
                           val isSelected = selectedDateIso == dateIso
+                          val isToday = dateIso == todayIso
 
                           IosCalendarDayCell(
                             dayNumber = dayNumber,
                             dateIso = dateIso,
                             isSelected = isSelected,
+                            isToday = isToday,
                             isSunday = isSunday,
                             isSaturday = isSaturday,
                             dayRecords = dayRecords,
@@ -776,7 +840,10 @@ fun IosCalendarTabScreen(
                             ghItem = ghItem,
                             rhItem = rhItem,
                             tentativeHold = tentativeHolds[dateIso],
-                            onClick = { selectedDateIso = dateIso },
+                            onClick = {
+                              calendarHaptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                              selectedDateIso = dateIso
+                            },
                             modifier = Modifier.weight(1f)
                           )
                         } else {
@@ -868,7 +935,7 @@ fun IosCalendarTabScreen(
               onPromoteTentativeHold = onPromoteTentativeHold,
               onClearTentativeHold = onClearTentativeHold,
               onQuickLogLeave = onQuickLogLeave,
-              onOpenFullAddDialog = onOpenFullAddDialog
+              onOpenFullAddDialog = { onOpenFullAddDialog(selectedDateIso) }
             )
           }
 
@@ -1044,6 +1111,7 @@ private fun IosCalendarDayCell(
   dayNumber: Int,
   dateIso: String,
   isSelected: Boolean,
+  isToday: Boolean = false,
   isSunday: Boolean,
   isSaturday: Boolean,
   dayRecords: List<LeaveRecord>,
@@ -1135,9 +1203,13 @@ private fun IosCalendarDayCell(
     else -> Color.White
   }
 
+  val dayInteractionSource = remember { MutableInteractionSource() }
+  val haptics = LocalHapticFeedback.current
+
   Box(
     modifier = modifier
       .aspectRatio(0.84f)
+      .neumorphicPressScale(dayInteractionSource, pressedScale = 0.945f)
       .then(
         if (isSelected) {
           Modifier.neumorphicInset(
@@ -1150,18 +1222,40 @@ private fun IosCalendarDayCell(
             neu = neu
           )
         } else {
-          Modifier.neumorphicExtruded(
-            shape = IosSharpButtonShape,
-            elevation = 2.5.dp,
-            blurRadius = 5.dp,
-            accentTint = tileAccent,
-            accentTintAlpha = if (tileAccent != null) 0.11f else 0.0f,
-            borderAlpha = if (tileAccent != null) 0.45f else 0.20f,
-            neu = neu
-          )
+          Modifier
+            .neumorphicExtruded(
+              shape = IosSharpButtonShape,
+              elevation = 2.5.dp,
+              blurRadius = 5.dp,
+              accentTint = if (isToday) EmeraldOptimal else tileAccent,
+              accentTintAlpha = when {
+                isToday -> 0.14f
+                tileAccent != null -> 0.11f
+                else -> 0.0f
+              },
+              borderAlpha = when {
+                isToday -> 0.65f
+                tileAccent != null -> 0.45f
+                else -> 0.20f
+              },
+              neu = neu
+            )
+            .then(
+              if (isToday) {
+                Modifier.border(1.5.dp, EmeraldOptimal, IosSharpButtonShape)
+              } else {
+                Modifier
+              }
+            )
         }
       )
-      .clickable { onClick() }
+      .clickable(
+        interactionSource = dayInteractionSource,
+        indication = null
+      ) {
+        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        onClick()
+      }
       .padding(horizontal = 3.dp, vertical = 4.dp)
       .testTag("calendar_day_$dateIso")
   ) {
@@ -1195,7 +1289,7 @@ private fun IosCalendarDayCell(
       )
     }
 
-    // Active Selection Indicator Dot in Top-Right Corner
+    // Active Selection or Live Breathing Today Indicator Dot in Top-Right Corner
     if (isSelected) {
       Box(
         modifier = Modifier
@@ -1204,6 +1298,14 @@ private fun IosCalendarDayCell(
           .size(6.dp)
           .clip(CircleShape)
           .background(neu.primaryAccent)
+      )
+    } else if (isToday) {
+      BreathingTelemetryDot(
+        color = EmeraldOptimal,
+        dotSize = 5.5.dp,
+        modifier = Modifier
+          .align(Alignment.TopEnd)
+          .testTag("calendar_today_marker")
       )
     }
 
@@ -1385,37 +1487,91 @@ private fun SelectedDayInspectorCard(
 
         Spacer(modifier = Modifier.width(8.dp))
 
-        Box(
-          modifier = Modifier
-            .neumorphicExtruded(
-              shape = IosSharpButtonShape,
-              elevation = 2.5.dp,
-              blurRadius = 5.dp,
-              accentTint = neu.primaryAccent,
-              accentTintAlpha = 0.08f,
-              borderAlpha = 0.38f,
-              neu = neu
-            )
-            .clickable { onOpenFullAddDialog() }
-            .padding(horizontal = 10.dp, vertical = 7.dp)
+        val inspectorContext = LocalContext.current
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-          Row(verticalAlignment = Alignment.CenterVertically) {
+          Box(
+            modifier = Modifier
+              .size(34.dp)
+              .neumorphicExtruded(
+                shape = IosSharpButtonShape,
+                elevation = 2.5.dp,
+                blurRadius = 5.dp,
+                accentTint = EmeraldOptimal,
+                accentTintAlpha = 0.08f,
+                borderAlpha = 0.35f,
+                neu = neu
+              )
+              .clickable {
+                val primaryRec = dayRecords.firstOrNull()
+                val title = when {
+                  primaryRec != null -> "${primaryRec.category.shortLabel} — ${primaryRec.notes.ifBlank { primaryRec.category.fullTitle }}"
+                  ghItem != null -> "TN GH: ${ghItem.nameEnglish}"
+                  rhItem != null -> "TN RL: ${rhItem.nameEnglish}"
+                  else -> "TN MedLeave Plan ($selectedDateIso)"
+                }
+                val desc = buildString {
+                  if (dayRecords.isNotEmpty()) {
+                    dayRecords.forEach { r ->
+                      appendLine("• ${r.category.fullTitle}: ${r.notes.ifBlank { r.leaveType }}")
+                    }
+                  }
+                  if (ghItem != null) appendLine("• Govt. Holiday: ${ghItem.nameEnglish}")
+                  if (rhItem != null) appendLine("• Restricted Holiday: ${rhItem.nameEnglish}")
+                  append("Synced from TN MedLeave Pro")
+                }
+                launchNativePhoneCalendarEvent(
+                  context = inspectorContext,
+                  title = title,
+                  dateIso = selectedDateIso,
+                  description = desc
+                )
+              }
+              .testTag("calendar_add_to_phone_cal"),
+            contentAlignment = Alignment.Center
+          ) {
             Icon(
-              imageVector = Icons.Default.Add,
-              contentDescription = null,
-              tint = neu.primaryAccent,
+              imageVector = Icons.Default.CalendarMonth,
+              contentDescription = "Add Selected Day to Phone Calendar",
+              tint = EmeraldOptimal,
               modifier = Modifier.size(16.dp)
             )
-            Spacer(modifier = Modifier.width(4.dp))
-            Text(
-              text = "Custom Entry",
-              fontSize = 11.sp,
-              lineHeight = 14.sp,
-              fontWeight = FontWeight.Bold,
-              maxLines = 1,
-              softWrap = false,
-              color = neu.primaryAccent
-            )
+          }
+
+          Box(
+            modifier = Modifier
+              .neumorphicExtruded(
+                shape = IosSharpButtonShape,
+                elevation = 2.5.dp,
+                blurRadius = 5.dp,
+                accentTint = neu.primaryAccent,
+                accentTintAlpha = 0.08f,
+                borderAlpha = 0.38f,
+                neu = neu
+              )
+              .clickable { onOpenFullAddDialog() }
+              .padding(horizontal = 10.dp, vertical = 7.dp)
+          ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+              Icon(
+                imageVector = Icons.Default.Add,
+                contentDescription = null,
+                tint = neu.primaryAccent,
+                modifier = Modifier.size(16.dp)
+              )
+              Spacer(modifier = Modifier.width(4.dp))
+              Text(
+                text = "Custom Entry",
+                fontSize = 11.sp,
+                lineHeight = 14.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                softWrap = false,
+                color = neu.primaryAccent
+              )
+            }
           }
         }
       }

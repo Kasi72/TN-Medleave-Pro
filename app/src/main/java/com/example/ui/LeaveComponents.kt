@@ -1,18 +1,24 @@
 package com.example.ui
 
+import android.content.Context
+import android.content.Intent
 import android.net.Uri
+import android.provider.CalendarContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,6 +26,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -30,6 +37,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.AutoFixHigh
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Description
@@ -60,7 +68,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -122,6 +132,31 @@ fun LeaveCategory.accentColor(): Color = when (this) {
   LeaveCategory.UEL_PA -> BadgeUelPaBronze
 }
 
+/**
+ * Zero-permission native Android Calendar export helper.
+ * Opens Google Calendar / default Calendar app pre-filled with an all-day event.
+ */
+fun launchNativePhoneCalendarEvent(
+  context: Context,
+  title: String,
+  dateIso: String,
+  description: String
+) {
+  val parsed = runCatching { java.time.LocalDate.parse(dateIso) }.getOrNull() ?: java.time.LocalDate.now()
+  val zone = java.time.ZoneId.systemDefault()
+  val beginMillis = parsed.atStartOfDay(zone).toInstant().toEpochMilli()
+  val endMillis = parsed.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+  val intent = Intent(Intent.ACTION_INSERT).apply {
+    data = CalendarContract.Events.CONTENT_URI
+    putExtra(CalendarContract.EXTRA_EVENT_ALL_DAY, true)
+    putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, beginMillis)
+    putExtra(CalendarContract.EXTRA_EVENT_END_TIME, endMillis)
+    putExtra(CalendarContract.Events.TITLE, title)
+    putExtra(CalendarContract.Events.DESCRIPTION, description)
+  }
+  runCatching { context.startActivity(intent) }
+}
+
 @Composable
 fun IosSegmentedYearSelector(
   years: List<Long>,
@@ -129,8 +164,14 @@ fun IosSegmentedYearSelector(
   onSelectYear: (Long) -> Unit,
   modifier: Modifier = Modifier
 ) {
+  if (years.isEmpty()) return
   val neu = com.example.ui.theme.LocalNeumorphicColors.current
+  val haptics = LocalHapticFeedback.current
   val stadiumShape = RoundedCornerShape(50)
+  val selectedIdx = years.indexOf(selectedYear).coerceAtLeast(0)
+  val trackPad = 5.dp
+  val slotGap = 5.dp
+
   Box(
     modifier = modifier
       .fillMaxWidth()
@@ -140,48 +181,88 @@ fun IosSegmentedYearSelector(
         blurRadius = 8.dp,
         neu = neu
       )
+      .padding(trackPad)
   ) {
-    Row(
+    BoxWithConstraints(
       modifier = Modifier
         .fillMaxWidth()
-        .padding(5.dp),
-      horizontalArrangement = Arrangement.spacedBy(5.dp),
-      verticalAlignment = Alignment.CenterVertically
+        .height(36.dp)
     ) {
-      years.forEach { year ->
-        val isSelected = year == selectedYear
-        Box(
-          modifier = Modifier
-            .weight(1f)
-            .height(36.dp)
-            .then(
-              if (isSelected) {
-                Modifier.neumorphicExtruded(
-                  shape = stadiumShape,
-                  elevation = 3.5.dp,
-                  blurRadius = 7.dp,
-                  surfaceColor = neu.surfaceRaised,
-                  neu = neu
-                )
-              } else {
-                Modifier.clip(stadiumShape)
-              }
-            )
-            .clickable { onSelectYear(year) }
-            .testTag("year_segment_$year"),
-          contentAlignment = Alignment.Center
-        ) {
-          Text(
-            text = year.toString(),
-            fontFamily = JetBrainsMonoFontFamily,
-            fontSize = 13.sp,
-            lineHeight = 16.sp,
-            letterSpacing = (-0.2).sp,
-            fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
-            color = if (isSelected) neu.primaryAccent else neu.textSecondary,
-            maxLines = 1,
-            softWrap = false
+      val count = years.size
+      val totalGap = slotGap * (count - 1).coerceAtLeast(0)
+      val slotWidth = ((maxWidth - totalGap) / count).coerceAtLeast(0.dp)
+      val targetThumbOffset = (slotWidth + slotGap) * selectedIdx
+      val animatedThumbOffset by animateDpAsState(
+        targetValue = targetThumbOffset,
+        animationSpec = spring(
+          dampingRatio = 0.78f,
+          stiffness = 380f
+        ),
+        label = "year_slider_thumb_offset"
+      )
+
+      // Physical 3D extruded stadium thumb gliding seamlessly inside the carved trough
+      Box(
+        modifier = Modifier
+          .offset(x = animatedThumbOffset)
+          .width(slotWidth)
+          .height(36.dp)
+          .neumorphicExtruded(
+            shape = stadiumShape,
+            elevation = 3.6.dp,
+            blurRadius = 7.dp,
+            surfaceColor = neu.surfaceRaised,
+            accentTint = neu.primaryAccent,
+            accentTintAlpha = 0.06f,
+            borderAlpha = 0.52f,
+            neu = neu
           )
+      )
+
+      // Interactive year slots layered cleanly over the gliding 3D thumb
+      Row(
+        modifier = Modifier.fillMaxSize(),
+        horizontalArrangement = Arrangement.spacedBy(slotGap),
+        verticalAlignment = Alignment.CenterVertically
+      ) {
+        years.forEach { year ->
+          val isSelected = year == selectedYear
+          val interactionSource = remember { MutableInteractionSource() }
+          val textColor by animateColorAsState(
+            targetValue = if (isSelected) neu.primaryAccent else neu.textSecondary,
+            animationSpec = spring(),
+            label = "year_label_color_$year"
+          )
+          Box(
+            modifier = Modifier
+              .weight(1f)
+              .height(36.dp)
+              .clip(stadiumShape)
+              .clickable(
+                interactionSource = interactionSource,
+                indication = null
+              ) {
+                if (!isSelected) {
+                  haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                  onSelectYear(year)
+                }
+              }
+              .testTag("year_segment_$year"),
+            contentAlignment = Alignment.Center
+          ) {
+            Text(
+              text = year.toString(),
+              fontFamily = JetBrainsMonoFontFamily,
+              fontSize = 13.sp,
+              lineHeight = 16.sp,
+              letterSpacing = (-0.2).sp,
+              fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
+              color = textColor,
+              style = MaterialTheme.typography.labelMedium,
+              maxLines = 1,
+              softWrap = false
+            )
+          }
         }
       }
     }
@@ -385,11 +466,12 @@ fun LeaveRecordSquircleRow(
     ClinicalDateFormatter.dayOfWeekShort(record.dateIso)
   }
 
+  val ledgerCardShape = RoundedCornerShape(20.dp)
   Box(
     modifier = Modifier
       .fillMaxWidth()
       .neumorphicExtruded(
-        shape = IosSharpCardShape,
+        shape = ledgerCardShape,
         elevation = 5.dp,
         blurRadius = 10.dp,
         accentTint = rowGlassAccent,
@@ -401,201 +483,198 @@ fun LeaveRecordSquircleRow(
     Column(
       modifier = Modifier
         .fillMaxWidth()
-        .padding(14.dp),
+        .padding(16.dp),
       verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
       // =========================================================================
-      // TIER 1: Precision Calendar+Category Monolith (Left) + Clinical Details (Right)
+      // TIER 1: Flush-Left Category + Date Header & Full-Width Clinical Details
       // =========================================================================
-      Row(
+      Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.Top,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(8.dp)
       ) {
-        // Left Architectural Calendar + Category Monolith (passes record.dateIso so it never duplicates COL/COL)
-        LedgerCategoryInsetBadge(
-          cat = cat,
-          accent = accent,
-          dateIso = record.dateIso
-        )
-
-        Column(
-          modifier = Modifier.weight(1f),
-          verticalArrangement = Arrangement.spacedBy(5.dp)
+        // Row 1: Compact Category Pill + Date/Day (Left) | Soft-Tinted Status Pill (Flush-Right)
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically
         ) {
-          // Header Row: Date & Day on Left | Status Pill Flush-Right
           Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            modifier = Modifier
+              .weight(1f)
+              .padding(end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
           ) {
-            Row(
+            Box(
               modifier = Modifier
-                .weight(1f)
-                .padding(end = 6.dp),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(6.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(accent)
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+              contentAlignment = Alignment.Center
             ) {
               Text(
-                text = if (dowTag != null) "$friendlyDate • $dowTag" else friendlyDate,
+                text = cat.shortLabel,
                 fontFamily = JetBrainsMonoFontFamily,
                 fontWeight = FontWeight.ExtraBold,
-                fontSize = 14.sp,
-                lineHeight = 17.sp,
-                letterSpacing = (-0.3).sp,
-                color = neu.textPrimary,
+                fontSize = 10.sp,
+                lineHeight = 12.sp,
+                color = Color.White,
                 maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis
-              )
-
-              if (record.isHalfDay || session != HalfDaySession.FULL_DAY) {
-                Box(
-                  modifier = Modifier.neumorphicInset(
-                    shape = IosSharpMicroShape,
-                    depth = 1.5.dp,
-                    blurRadius = 3.dp,
-                    accentTint = accent,
-                    accentTintAlpha = 0.14f,
-                    borderColor = accent.copy(alpha = 0.32f),
-                    neu = neu
-                  )
-                ) {
-                  Text(
-                    text = session.badgeLabel,
-                    fontFamily = JetBrainsMonoFontFamily,
-                    fontSize = 8.5.sp,
-                    lineHeight = 10.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = accent,
-                    maxLines = 1,
-                    softWrap = false,
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.5.dp)
-                  )
-                }
-              }
-            }
-
-            // Flush-Right Status / Credit Pill (Maintains 100% geometric balance on every card)
-            val (badgeColor, badgeIcon, badgeLabel) = when (status) {
-              HighlightStatus.ALERT_RED -> Triple(StatusAlertRed, Icons.Default.ErrorOutline, status.label)
-              HighlightStatus.VERIFIED_GREEN -> Triple(StatusVerifiedGreen, Icons.Default.CheckCircle, status.label)
-              HighlightStatus.PENDING_ORANGE -> Triple(StatusPendingOrange, Icons.Default.Schedule, status.label)
-              HighlightStatus.NORMAL -> Triple(
-                accent,
-                Icons.Default.CheckCircle,
-                if (record.isHalfDay) "0.5d Logged" else "1.0d Logged"
+                softWrap = false
               )
             }
-            Box(
-              modifier = Modifier.neumorphicInset(
-                shape = IosSharpBadgeShape,
-                depth = 1.5.dp,
-                blurRadius = 3.dp,
-                accentTint = badgeColor,
-                accentTintAlpha = 0.10f,
-                borderColor = badgeColor.copy(alpha = 0.34f),
-                neu = neu
-              )
-            ) {
-              Row(
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.5.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+
+            Text(
+              text = if (dowTag != null) "$friendlyDate • $dowTag" else friendlyDate,
+              fontFamily = JetBrainsMonoFontFamily,
+              fontWeight = FontWeight.ExtraBold,
+              fontSize = 14.sp,
+              lineHeight = 17.sp,
+              letterSpacing = (-0.3).sp,
+              color = neu.textPrimary,
+              maxLines = 1,
+              softWrap = false,
+              overflow = TextOverflow.Ellipsis
+            )
+
+            if (record.isHalfDay || session != HalfDaySession.FULL_DAY) {
+              Box(
+                modifier = Modifier
+                  .clip(RoundedCornerShape(6.dp))
+                  .background(accent.copy(alpha = 0.14f))
+                  .border(0.75.dp, accent.copy(alpha = 0.30f), RoundedCornerShape(6.dp))
               ) {
-                Icon(
-                  imageVector = badgeIcon,
-                  contentDescription = null,
-                  tint = badgeColor,
-                  modifier = Modifier.size(11.dp)
-                )
                 Text(
-                  text = badgeLabel,
+                  text = session.badgeLabel,
                   fontFamily = JetBrainsMonoFontFamily,
-                  fontSize = 9.5.sp,
-                  lineHeight = 11.5.sp,
+                  fontSize = 8.5.sp,
+                  lineHeight = 10.sp,
                   fontWeight = FontWeight.ExtraBold,
-                  color = badgeColor,
+                  color = accent,
                   maxLines = 1,
-                  softWrap = false
+                  softWrap = false,
+                  modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.5.dp)
                 )
               }
             }
           }
 
-          // Clinical Note / Category Description
-          Text(
-            text = if (record.notes.isNotBlank()) record.notes else cat.fullTitle,
-            style = MaterialTheme.typography.bodyMedium,
-            fontSize = 12.5.sp,
-            lineHeight = 16.5.sp,
-            fontWeight = FontWeight.Medium,
-            color = neu.textSecondary,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
-          )
-
-          // Full-Width Sculpted Paired Duty / Leave Bar (Zero truncation)
-          if (record.pairedDateIso.isNotBlank()) {
-            val friendlyPaired = remember(record.pairedDateIso) {
-              ClinicalDateFormatter.formatFriendlyWithDay(record.pairedDateIso)
+          // Flush-Right Soft-Tinted Status / Credit Pill (Consistent with Optimizer & Audit cards)
+          val (badgeColor, badgeIcon, badgeLabel) = when (status) {
+            HighlightStatus.ALERT_RED -> Triple(StatusAlertRed, Icons.Default.ErrorOutline, status.label)
+            HighlightStatus.VERIFIED_GREEN -> Triple(StatusVerifiedGreen, Icons.Default.CheckCircle, status.label)
+            HighlightStatus.PENDING_ORANGE -> Triple(StatusPendingOrange, Icons.Default.Schedule, status.label)
+            HighlightStatus.NORMAL -> Triple(
+              accent,
+              Icons.Default.CheckCircle,
+              if (record.isHalfDay) "0.5d Logged" else "1.0d Logged"
+            )
+          }
+          Box(
+            modifier = Modifier
+              .clip(RoundedCornerShape(9.dp))
+              .background(badgeColor.copy(alpha = if (neu.isDark) 0.18f else 0.12f))
+              .border(0.75.dp, badgeColor.copy(alpha = 0.28f), RoundedCornerShape(9.dp))
+          ) {
+            Row(
+              modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+              Icon(
+                imageVector = badgeIcon,
+                contentDescription = null,
+                tint = badgeColor,
+                modifier = Modifier.size(11.dp)
+              )
+              Text(
+                text = badgeLabel,
+                fontFamily = JetBrainsMonoFontFamily,
+                fontSize = 9.5.sp,
+                lineHeight = 11.5.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = badgeColor,
+                maxLines = 1,
+                softWrap = false
+              )
             }
-            val pairedAccent = if (neu.isDark) Color(0xFF22D3EE) else BadgeColCyan
-            Box(
+          }
+        }
+
+        // Row 2: Full-Width Clinical Note / Category Description (Zero Dead Left Gutter)
+        Text(
+          text = if (record.notes.isNotBlank()) record.notes else cat.fullTitle,
+          style = MaterialTheme.typography.bodyMedium,
+          fontSize = 12.5.sp,
+          lineHeight = 17.sp,
+          fontWeight = FontWeight.Medium,
+          color = neu.textSecondary,
+          maxLines = 2,
+          overflow = TextOverflow.Ellipsis,
+          modifier = Modifier.fillMaxWidth()
+        )
+
+        // Row 3: Full-Width Sculpted Paired Duty / Leave Bar (Zero truncation)
+        if (record.pairedDateIso.isNotBlank()) {
+          val friendlyPaired = remember(record.pairedDateIso) {
+            ClinicalDateFormatter.formatFriendlyWithDay(record.pairedDateIso)
+          }
+          val pairedAccent = if (neu.isDark) Color(0xFF22D3EE) else BadgeColCyan
+          Box(
+            modifier = Modifier
+              .fillMaxWidth()
+              .neumorphicInset(
+                shape = RoundedCornerShape(10.dp),
+                depth = 1.5.dp,
+                blurRadius = 3.dp,
+                accentTint = pairedAccent,
+                accentTintAlpha = 0.07f,
+                borderColor = pairedAccent.copy(alpha = 0.26f),
+                neu = neu
+              )
+          ) {
+            Row(
               modifier = Modifier
                 .fillMaxWidth()
-                .neumorphicInset(
-                  shape = IosSharpMicroShape,
-                  depth = 1.5.dp,
-                  blurRadius = 3.dp,
-                  accentTint = pairedAccent,
-                  accentTintAlpha = 0.07f,
-                  borderColor = pairedAccent.copy(alpha = 0.26f),
-                  neu = neu
-                )
+                .padding(horizontal = 10.dp, vertical = 5.5.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.SpaceBetween
             ) {
               Row(
-                modifier = Modifier
-                  .fillMaxWidth()
-                  .padding(horizontal = 8.dp, vertical = 4.5.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.weight(1f)
               ) {
-                Row(
-                  verticalAlignment = Alignment.CenterVertically,
-                  horizontalArrangement = Arrangement.spacedBy(5.dp),
-                  modifier = Modifier.weight(1f)
-                ) {
-                  Icon(
-                    imageVector = Icons.Default.Link,
-                    contentDescription = null,
-                    tint = pairedAccent,
-                    modifier = Modifier.size(13.dp)
-                  )
-                  Text(
-                    text = "Paired: $friendlyPaired",
-                    fontFamily = JetBrainsMonoFontFamily,
-                    color = pairedAccent,
-                    fontSize = 10.sp,
-                    lineHeight = 12.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis
-                  )
-                }
-                Spacer(modifier = Modifier.width(6.dp))
+                Icon(
+                  imageVector = Icons.Default.Link,
+                  contentDescription = null,
+                  tint = pairedAccent,
+                  modifier = Modifier.size(13.dp)
+                )
                 Text(
-                  text = record.pairedDateIso,
+                  text = "Paired: $friendlyPaired",
                   fontFamily = JetBrainsMonoFontFamily,
-                  color = neu.textSecondary,
-                  fontSize = 9.5.sp,
-                  lineHeight = 11.5.sp,
-                  fontWeight = FontWeight.SemiBold,
+                  color = pairedAccent,
+                  fontSize = 10.5.sp,
+                  lineHeight = 13.sp,
+                  fontWeight = FontWeight.Bold,
                   maxLines = 1,
-                  softWrap = false
+                  softWrap = false,
+                  overflow = TextOverflow.Ellipsis
                 )
               }
+              Spacer(modifier = Modifier.width(8.dp))
+              Text(
+                text = record.pairedDateIso,
+                fontFamily = JetBrainsMonoFontFamily,
+                color = neu.textSecondary,
+                fontSize = 9.5.sp,
+                lineHeight = 11.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                softWrap = false
+              )
             }
           }
         }
@@ -815,7 +894,44 @@ fun LeaveRecordSquircleRow(
 
           Box(
             modifier = Modifier
-              .width(42.dp)
+              .width(38.dp)
+              .height(32.dp)
+              .neumorphicExtruded(
+                shape = IosSharpButtonShape,
+                elevation = 2.dp,
+                blurRadius = 4.dp,
+                accentTint = neu.primaryAccent,
+                accentTintAlpha = 0.06f,
+                borderAlpha = 0.32f,
+                neu = neu
+              )
+              .clickable {
+                launchNativePhoneCalendarEvent(
+                  context = context,
+                  title = "${cat.shortLabel} — ${if (record.notes.isNotBlank()) record.notes else cat.fullTitle}",
+                  dateIso = record.dateIso,
+                  description = buildString {
+                    appendLine("TN MedLeave Pro • ${cat.fullTitle}")
+                    if (record.isHalfDay) appendLine("Session: ${session.badgeLabel} (0.5 Day)")
+                    if (record.pairedDateIso.isNotBlank()) appendLine("Paired Duty / Leave: ${record.pairedDateIso}")
+                    if (record.notes.isNotBlank()) appendLine("Notes: ${record.notes}")
+                  }.trim()
+                )
+              }
+              .testTag("cal_export_${record.id}"),
+            contentAlignment = Alignment.Center
+          ) {
+            Icon(
+              imageVector = Icons.Default.CalendarMonth,
+              contentDescription = "Add to Phone Calendar",
+              tint = neu.primaryAccent,
+              modifier = Modifier.size(14.dp)
+            )
+          }
+
+          Box(
+            modifier = Modifier
+              .width(38.dp)
               .height(32.dp)
               .neumorphicExtruded(
                 shape = IosSharpButtonShape,
@@ -974,6 +1090,7 @@ private fun LedgerCategoryInsetBadge(
 @Composable
 fun AddLeaveRecordDialog(
   initialYear: Long,
+  initialDateIso: String? = null,
   unusedGhRecords: List<LeaveRecord> = emptyList(),
   existingRecords: List<LeaveRecord> = emptyList(),
   onDismiss: () -> Unit,
@@ -981,9 +1098,28 @@ fun AddLeaveRecordDialog(
   onConfirmWorkingDaysOnly: ((leaveType: String, workingDateIsos: List<String>, pairedDateIso: String, notes: String, isHalfDay: Boolean) -> Unit)? = null
 ) {
   val context = LocalContext.current
+  val haptics = LocalHapticFeedback.current
+  val resolvedInitialDateIso = remember(initialYear, initialDateIso) {
+    if (!initialDateIso.isNullOrBlank() && Regex("^[0-9]{4}-[0-9]{2}-[0-9]{2}$").matches(initialDateIso)) {
+      initialDateIso
+    } else {
+      val today = java.time.LocalDate.now()
+      if (today.year.toLong() == initialYear) {
+        today.toString()
+      } else {
+        val targetYm = java.time.YearMonth.of(initialYear.toInt(), today.monthValue)
+        java.time.LocalDate.of(
+          targetYm.year,
+          targetYm.monthValue,
+          today.dayOfMonth.coerceAtMost(targetYm.lengthOfMonth())
+        ).toString()
+      }
+    }
+  }
   var selectedCat by remember { mutableStateOf(LeaveCategory.CL) }
-  var startDate by remember { mutableStateOf("$initialYear-11-23") }
-  var endDate by remember { mutableStateOf("$initialYear-11-23") }
+  var isRangeMode by remember { mutableStateOf(false) }
+  var startDate by remember(resolvedInitialDateIso) { mutableStateOf(resolvedInitialDateIso) }
+  var endDate by remember(resolvedInitialDateIso) { mutableStateOf(resolvedInitialDateIso) }
   var pairedDateIso by remember { mutableStateOf("") }
   var notes by remember { mutableStateOf("") }
   var selectedStatus by remember { mutableStateOf(com.example.data.LeaveStatus.APPROVED) }
@@ -991,12 +1127,19 @@ fun AddLeaveRecordDialog(
   var orderRefNo by remember { mutableStateOf("") }
   var certificatePhotoUri by remember { mutableStateOf("") }
   var autoSkipWeekendsAndGh by remember { mutableStateOf(true) }
+  // TN Govt Medical Colleges follow a 6-day clinical week (Saturdays are working OPD days)
+  var skipSaturdays by remember { mutableStateOf(false) }
 
+  val effectiveEndDate = if (isRangeMode) endDate else startDate
   val isHalfDay = selectedSession != HalfDaySession.FULL_DAY
-  val isMultiDayRange = startDate != endDate
-  val rangeSplicePreview = remember(startDate, endDate) {
-    if (startDate != endDate) {
-      SmartRangeSplicerEngine.analyzeRangeForAutoSkip(startDate, endDate)
+  val isMultiDayRange = isRangeMode && startDate != effectiveEndDate
+  val rangeSplicePreview = remember(startDate, effectiveEndDate, isRangeMode, skipSaturdays) {
+    if (isRangeMode && startDate != effectiveEndDate) {
+      SmartRangeSplicerEngine.analyzeRangeForAutoSkip(
+        startDateIso = startDate,
+        endDateIso = effectiveEndDate,
+        skipSaturdays = skipSaturdays
+      )
     } else {
       null
     }
@@ -1010,11 +1153,13 @@ fun AddLeaveRecordDialog(
   val duplicateGuardEval = remember(
     selectedCat,
     startDate,
-    endDate,
+    effectiveEndDate,
+    isRangeMode,
     pairedDateIso,
     notes,
     selectedSession,
     autoSkipWeekendsAndGh,
+    skipSaturdays,
     existingRecords
   ) {
     val candidateDates = if (autoSkipWeekendsAndGh && isMultiDayRange && rangeSplicePreview != null) {
@@ -1022,7 +1167,7 @@ fun AddLeaveRecordDialog(
     } else {
       runCatching {
         val s = java.time.LocalDate.parse(startDate)
-        val e = java.time.LocalDate.parse(endDate)
+        val e = java.time.LocalDate.parse(effectiveEndDate)
         buildList {
           var curr = s
           var safety = 0
@@ -1137,35 +1282,172 @@ fun AddLeaveRecordDialog(
           fontSize = 11.sp
         )
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Explicit Single Day vs Multi-Day Range Segmented Toggle
+        Box(
+          modifier = Modifier
+            .fillMaxWidth()
+            .neumorphicInset(
+              shape = RoundedCornerShape(14.dp),
+              depth = 2.dp,
+              blurRadius = 4.dp,
+              neu = neu
+            )
+            .padding(4.dp)
+        ) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+          ) {
+            listOf(false to "Single Day", true to "Multi-Day Range").forEach { (rangeOpt, label) ->
+              val active = isRangeMode == rangeOpt
+              Box(
+                modifier = Modifier
+                  .weight(1f)
+                  .height(34.dp)
+                  .then(
+                    if (active) {
+                      Modifier.neumorphicExtruded(
+                        shape = RoundedCornerShape(10.dp),
+                        elevation = 2.5.dp,
+                        blurRadius = 5.dp,
+                        surfaceColor = selectedCat.accentColor(),
+                        neu = neu
+                      )
+                    } else {
+                      Modifier.clip(RoundedCornerShape(10.dp))
+                    }
+                  )
+                  .clickable {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    isRangeMode = rangeOpt
+                    if (!rangeOpt) {
+                      endDate = startDate
+                    } else if (endDate <= startDate) {
+                      endDate = runCatching {
+                        java.time.LocalDate.parse(startDate).plusDays(2).toString()
+                      }.getOrDefault(startDate)
+                    }
+                  }
+                  .testTag(if (rangeOpt) "logger_mode_range" else "logger_mode_single"),
+                contentAlignment = Alignment.Center
+              ) {
+                Text(
+                  text = label,
+                  fontFamily = JetBrainsMonoFontFamily,
+                  fontSize = 10.5.sp,
+                  fontWeight = FontWeight.ExtraBold,
+                  color = if (active) Color.White else neu.textSecondary,
+                  maxLines = 1,
+                  softWrap = false
+                )
+              }
+            }
+          }
+        }
+
+        if (!isRangeMode) {
           DatePickerOutlinedField(
             value = startDate,
             onValueChange = {
-              startDate = it.trim()
-              if (endDate < startDate) endDate = startDate
+              val trimmed = it.trim()
+              startDate = trimmed
+              endDate = trimmed
             },
-            label = "Start Date",
+            label = "Leave / Duty Date",
             modifier = Modifier
-              .weight(1f)
+              .fillMaxWidth()
               .testTag("add_leave_date_input")
           )
-          DatePickerOutlinedField(
-            value = endDate,
-            onValueChange = { endDate = it.trim() },
-            label = "End Date",
+        } else {
+          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            DatePickerOutlinedField(
+              value = startDate,
+              onValueChange = {
+                startDate = it.trim()
+                if (endDate < startDate) endDate = startDate
+              },
+              label = "Start Date",
+              modifier = Modifier
+                .weight(1f)
+                .testTag("add_leave_date_input")
+            )
+            DatePickerOutlinedField(
+              value = endDate,
+              onValueChange = { endDate = it.trim() },
+              label = "End Date",
+              modifier = Modifier
+                .weight(1f)
+                .testTag("add_leave_end_date_input")
+            )
+          }
+
+          // Quick Duration Preset Chips (+2d, +3d, +4d, +5d, +7d)
+          val activeSpanDays = remember(startDate, endDate) {
+            runCatching {
+              java.time.temporal.ChronoUnit.DAYS.between(
+                java.time.LocalDate.parse(startDate),
+                java.time.LocalDate.parse(endDate)
+              ).toInt() + 1
+            }.getOrDefault(1)
+          }
+          Row(
             modifier = Modifier
-              .weight(1f)
-              .testTag("add_leave_end_date_input")
-          )
+              .fillMaxWidth()
+              .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+          ) {
+            Text(
+              text = "SPAN:",
+              fontFamily = JetBrainsMonoFontFamily,
+              fontSize = 9.5.sp,
+              fontWeight = FontWeight.ExtraBold,
+              color = neu.textSecondary
+            )
+            listOf(2, 3, 4, 5, 7).forEach { span ->
+              val isActiveSpan = activeSpanDays == span
+              val accent = selectedCat.accentColor()
+              Box(
+                modifier = Modifier
+                  .clip(RoundedCornerShape(8.dp))
+                  .background(
+                    if (isActiveSpan) accent.copy(alpha = 0.16f)
+                    else neu.baseBg.copy(alpha = 0.72f)
+                  )
+                  .border(
+                    width = 0.75.dp,
+                    color = if (isActiveSpan) accent.copy(alpha = 0.55f) else neu.hairlineDivider,
+                    shape = RoundedCornerShape(8.dp)
+                  )
+                  .clickable {
+                    endDate = runCatching {
+                      java.time.LocalDate.parse(startDate).plusDays((span - 1).toLong()).toString()
+                    }.getOrDefault(startDate)
+                  }
+                  .padding(horizontal = 9.dp, vertical = 4.dp)
+                  .testTag("range_preset_${span}d")
+              ) {
+                Text(
+                  text = "${span}d",
+                  fontFamily = JetBrainsMonoFontFamily,
+                  fontSize = 10.sp,
+                  fontWeight = FontWeight.ExtraBold,
+                  color = if (isActiveSpan) accent else neu.textSecondary,
+                  maxLines = 1,
+                  softWrap = false
+                )
+              }
+            }
+          }
         }
 
-        // Upgrade #8: "Auto-Skip Weekends & Public Holidays (GH)" Smart Range Splicer
+        // Upgraded Smart Range Splicer with 6-Day Clinical Option & Live Visual Date-Slice Pill Strip
         if (isMultiDayRange && rangeSplicePreview != null) {
           Box(
             modifier = Modifier
               .fillMaxWidth()
               .neumorphicInset(
-                shape = IosSharpWellShape,
+                shape = RoundedCornerShape(14.dp),
                 depth = 2.5.dp,
                 blurRadius = 5.dp,
                 accentTint = EmeraldOptimal,
@@ -1175,12 +1457,12 @@ fun AddLeaveRecordDialog(
               )
           ) {
             Column(
-              modifier = Modifier.padding(10.dp),
-              verticalArrangement = Arrangement.spacedBy(4.dp)
+              modifier = Modifier.padding(11.dp),
+              verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
               Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier
                   .fillMaxWidth()
                   .clickable { autoSkipWeekendsAndGh = !autoSkipWeekendsAndGh }
@@ -1192,17 +1474,117 @@ fun AddLeaveRecordDialog(
                 )
                 Column(modifier = Modifier.weight(1f)) {
                   Text(
-                    text = "Auto-Skip Weekends & Public Holidays (GH)",
+                    text = if (skipSaturdays) {
+                      "Auto-Skip Sat, Sun & TN Public Holidays"
+                    } else {
+                      "Auto-Skip Sundays & TN Public Holidays"
+                    },
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
                     color = EmeraldOptimal
                   )
                   Text(
-                    text = "Debits ${rangeSplicePreview.workingDaysToDebit.size} working day(s) • Skips ${rangeSplicePreview.skippedWeekendOrGhDays.size} Sat/Sun/GH day(s)",
+                    text = if (autoSkipWeekendsAndGh) {
+                      "Debits ${rangeSplicePreview.workingDaysToDebit.size}d • Skips ${rangeSplicePreview.skippedWeekendOrGhDays.size} non-working day(s)"
+                    } else {
+                      "Logging all ${rangeSplicePreview.totalCalendarDays} calendar days (no auto-skip)"
+                    },
                     fontFamily = JetBrainsMonoFontFamily,
-                    fontSize = 10.sp,
+                    fontSize = 9.5.sp,
                     color = neu.textSecondary
                   )
+                }
+
+                // Compact 6-Day vs 5-Day Saturday Toggle Chip
+                if (autoSkipWeekendsAndGh) {
+                  Box(
+                    modifier = Modifier
+                      .clip(RoundedCornerShape(8.dp))
+                      .background(
+                        if (skipSaturdays) BadgeColCyan.copy(alpha = 0.16f)
+                        else neu.baseBg.copy(alpha = 0.7f)
+                      )
+                      .border(
+                        0.75.dp,
+                        if (skipSaturdays) BadgeColCyan.copy(alpha = 0.45f) else neu.hairlineDivider,
+                        RoundedCornerShape(8.dp)
+                      )
+                      .clickable { skipSaturdays = !skipSaturdays }
+                      .padding(horizontal = 7.dp, vertical = 4.dp)
+                      .testTag("toggle_skip_saturdays")
+                  ) {
+                    Text(
+                      text = if (skipSaturdays) "Skip Sat ✓" else "6-Day Wk",
+                      fontFamily = JetBrainsMonoFontFamily,
+                      fontSize = 8.5.sp,
+                      fontWeight = FontWeight.ExtraBold,
+                      color = if (skipSaturdays) BadgeColCyan else neu.textSecondary,
+                      maxLines = 1,
+                      softWrap = false
+                    )
+                  }
+                }
+              }
+
+              // Live Horizontal Visual Pill Strip Showing Debited vs Skipped Days
+              Row(
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+              ) {
+                val catAccent = selectedCat.accentColor()
+                rangeSplicePreview.allSlices.forEach { slice ->
+                  val willSkip = autoSkipWeekendsAndGh && !slice.willDebitLeaveCredit
+                  val shortDayDate = runCatching {
+                    val d = java.time.LocalDate.parse(slice.dateIso)
+                    "${d.dayOfMonth} ${d.month.name.take(3)}"
+                  }.getOrDefault(slice.dateIso.takeLast(5))
+                  val pillTag = when {
+                    willSkip && slice.isPublicHoliday -> "GH"
+                    willSkip -> slice.dayShort.take(3)
+                    else -> selectedCat.shortLabel
+                  }
+                  val pillAccent = when {
+                    willSkip && slice.isPublicHoliday -> BadgeGhLime
+                    willSkip -> neu.textSecondary
+                    else -> catAccent
+                  }
+                  Column(
+                    modifier = Modifier
+                      .clip(RoundedCornerShape(9.dp))
+                      .background(
+                        if (willSkip) neu.baseBg.copy(alpha = 0.72f)
+                        else catAccent.copy(alpha = 0.14f)
+                      )
+                      .border(
+                        0.75.dp,
+                        if (willSkip) neu.hairlineDivider else catAccent.copy(alpha = 0.40f),
+                        RoundedCornerShape(9.dp)
+                      )
+                      .padding(horizontal = 8.dp, vertical = 5.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                  ) {
+                    Text(
+                      text = shortDayDate,
+                      fontFamily = JetBrainsMonoFontFamily,
+                      fontSize = 9.sp,
+                      fontWeight = FontWeight.Bold,
+                      color = if (willSkip) neu.textSecondary else neu.textPrimary,
+                      maxLines = 1,
+                      softWrap = false
+                    )
+                    Text(
+                      text = if (willSkip) "SKIP $pillTag" else pillTag,
+                      fontFamily = JetBrainsMonoFontFamily,
+                      fontSize = 8.sp,
+                      fontWeight = FontWeight.ExtraBold,
+                      color = pillAccent,
+                      maxLines = 1,
+                      softWrap = false
+                    )
+                  }
                 }
               }
             }
@@ -1434,13 +1816,13 @@ fun AddLeaveRecordDialog(
         }
 
         // Live TamilNaduLeaveRulesService Validation Preview
-        val liveValidation = remember(selectedCat, startDate, endDate, pairedDateIso, isHalfDay, existingRecords) {
+        val liveValidation = remember(selectedCat, startDate, effectiveEndDate, pairedDateIso, isHalfDay, existingRecords) {
           val targetYr = startDate.take(4).toLongOrNull() ?: 2026L
           val existingColsInYear = existingRecords.count { it.year == targetYr && it.category == LeaveCategory.COL }
           com.example.domain.TamilNaduLeaveRulesService.validateAndOptimizeLeaveSpell(
             category = selectedCat,
             startDateIso = startDate,
-            endDateIso = endDate,
+            endDateIso = effectiveEndDate,
             pairedDutyDateIso = pairedDateIso,
             colTakenInYear = existingColsInYear,
             isHalfDay = isHalfDay
@@ -1606,14 +1988,21 @@ fun AddLeaveRecordDialog(
           com.example.domain.DuplicateCheckVerdict.PARTIAL_OVERLAP_AUTO_SPLICED ->
             "Save ${duplicateGuardEval.allowedDatesToLog.size} Non-Duplicate Day(s)"
           com.example.domain.DuplicateCheckVerdict.CLEAR_TO_LOG ->
-            "Save LeaveEntry"
+            when {
+              isMultiDayRange && autoSkipWeekendsAndGh && rangeSplicePreview != null ->
+                "Save ${duplicateGuardEval.allowedDatesToLog.size} Working Day(s)"
+              isMultiDayRange ->
+                "Save ${duplicateGuardEval.allowedDatesToLog.size} Calendar Day(s)"
+              else ->
+                "Save Leave Entry"
+            }
         },
         role = ActionButtonRole.CREATE_PRIMARY,
         icon = Icons.Default.Add,
         enabled = duplicateGuardEval.canProceed,
         onClick = {
           val isoRegex = Regex("^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
-          if (startDate.matches(isoRegex) && endDate.matches(isoRegex) && duplicateGuardEval.canProceed) {
+          if (startDate.matches(isoRegex) && effectiveEndDate.matches(isoRegex) && duplicateGuardEval.canProceed) {
             val sessionTag = when (selectedSession) {
               HalfDaySession.FORENOON_FN -> "[FN] "
               HalfDaySession.AFTERNOON_AN -> "[AN] "
@@ -1649,7 +2038,7 @@ fun AddLeaveRecordDialog(
               onConfirm(
                 selectedCat.code,
                 startDate,
-                endDate,
+                effectiveEndDate,
                 pairedDateIso,
                 finalNotes,
                 selectedStatus.code,

@@ -30,6 +30,7 @@ data class GitHubUpdateCheckResult(
   val releasePageUrl: String,
   val repoPageUrl: String = "",
   val actionsPageUrl: String = "",
+  val releaseBody: String = "",
   val statusMessage: String
 )
 
@@ -42,6 +43,9 @@ object GitHubAppUpdaterService {
   private const val KEY_LAST_SYNCED_SHA = "last_synced_commit_sha"
   private const val KEY_LAST_CHECK_SUMMARY = "last_check_summary"
   private const val KEY_LAST_DIRECT_APK_URL = "last_direct_apk_url"
+  private const val KEY_LAST_SILENT_CHECK_EPOCH_MS = "last_silent_check_epoch_ms"
+  private const val KEY_DISMISSED_REMOTE_ID = "dismissed_remote_id"
+  private const val SILENT_CHECK_INTERVAL_MS = 24L * 60L * 60L * 1000L
 
   private val httpClient: OkHttpClient by lazy {
     OkHttpClient.Builder()
@@ -285,6 +289,7 @@ object GitHubAppUpdaterService {
       // 2. Scan recent GitHub Releases (up to 10) so we catch both the newest release tag AND any attached .apk asset
       var releaseTag = ""
       var releaseName = ""
+      var releaseBody = ""
       var releasePublishedAt = ""
       var releaseAssetApkUrl = ""
       var releaseHtmlUrl = releasesHomeUrl
@@ -302,6 +307,7 @@ object GitHubAppUpdaterService {
             val newestRelease = releasesArr.getJSONObject(0)
             releaseTag = newestRelease.optString("tag_name", "")
             releaseName = newestRelease.optString("name", releaseTag)
+            releaseBody = newestRelease.optString("body", "").trim()
             releasePublishedAt = newestRelease.optString("published_at", "").take(16).replace("T", " ")
             releaseHtmlUrl = newestRelease.optString("html_url", releasesHomeUrl)
 
@@ -425,6 +431,7 @@ object GitHubAppUpdaterService {
         releasePageUrl = verifiedWebPageUrl,
         repoPageUrl = repoPageUrl,
         actionsPageUrl = actionsHomeUrl,
+        releaseBody = releaseBody,
         statusMessage = summaryLine
       )
     } catch (e: Exception) {
@@ -503,5 +510,56 @@ object GitHubAppUpdaterService {
       context.startActivity(intent)
     }
     return isApkBinary
+  }
+
+  /**
+   * Throttled silent once-per-day background check against GitHub Releases.
+   * Returns a [GitHubUpdateCheckResult] only when an actual newer release or APK is found
+   * and has not already been synced or dismissed by the user.
+   */
+  suspend fun checkForUpdateSilently(
+    context: Context,
+    forceCheck: Boolean = false
+  ): GitHubUpdateCheckResult? {
+    if (!isAutoCheckOnLaunchEnabled(context) && !forceCheck) return null
+    val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    val now = System.currentTimeMillis()
+    val lastCheckMs = prefs.getLong(KEY_LAST_SILENT_CHECK_EPOCH_MS, 0L)
+    if (!forceCheck && lastCheckMs > 0L && (now - lastCheckMs) < SILENT_CHECK_INTERVAL_MS) {
+      return null
+    }
+
+    val result = checkForUpdatesFromGitHub(
+      context = context,
+      ownerInput = getOwner(context),
+      repoInput = getRepo(context),
+      branchInput = getBranch(context)
+    )
+    prefs.edit().putLong(KEY_LAST_SILENT_CHECK_EPOCH_MS, now).apply()
+
+    if (!result.isSuccess) return null
+    val remoteKey = result.remoteVersionLabel.trim()
+    val dismissedKey = prefs.getString(KEY_DISMISSED_REMOTE_ID, "").orEmpty()
+    val installedClean = BuildConfig.VERSION_NAME.trim().removePrefix("v")
+    val remoteTagClean = remoteKey.substringBefore(" ").trim().removePrefix("v")
+
+    val matchesInstalledTag = installedClean.isNotBlank() &&
+      remoteTagClean.isNotBlank() &&
+      remoteTagClean.equals(installedClean, ignoreCase = true)
+
+    val isActionableNewUpdate = result.updateAvailable &&
+      !matchesInstalledTag &&
+      remoteKey.isNotBlank() &&
+      remoteKey != dismissedKey
+
+    return if (isActionableNewUpdate) result else null
+  }
+
+  fun dismissSilentUpdateNotice(context: Context, remoteVersionLabel: String) {
+    if (remoteVersionLabel.isBlank()) return
+    context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+      .edit()
+      .putString(KEY_DISMISSED_REMOTE_ID, remoteVersionLabel.trim())
+      .apply()
   }
 }

@@ -463,7 +463,8 @@ object SmartRangeSplicerEngine {
 
   fun analyzeRangeForAutoSkip(
     startDateIso: String,
-    endDateIso: String
+    endDateIso: String,
+    skipSaturdays: Boolean = true
   ): SmartRangeSplicePreview? {
     val start = runCatching { LocalDate.parse(startDateIso) }.getOrNull() ?: return null
     val end = runCatching { LocalDate.parse(endDateIso) }.getOrNull() ?: return null
@@ -476,7 +477,11 @@ object SmartRangeSplicerEngine {
       val d = start.plusDays(offset.toLong())
       val iso = d.toString()
       val dowShort = d.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.ENGLISH).uppercase()
-      val isWknd = d.dayOfWeek == DayOfWeek.SATURDAY || d.dayOfWeek == DayOfWeek.SUNDAY
+      val isWknd = if (skipSaturdays) {
+        d.dayOfWeek == DayOfWeek.SATURDAY || d.dayOfWeek == DayOfWeek.SUNDAY
+      } else {
+        d.dayOfWeek == DayOfWeek.SUNDAY
+      }
       val ghName = liveGhMap[iso]
       val isGh = ghName != null
       RangeDaySlice(

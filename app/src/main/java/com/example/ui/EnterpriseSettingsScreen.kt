@@ -377,6 +377,39 @@ fun EnterpriseSettingsPageContent(
   val context = LocalContext.current
   val headerScope = rememberCoroutineScope()
   var activeSubTab by rememberSaveable { mutableIntStateOf(0) }
+  var pendingReleasePreview by remember { mutableStateOf<GitHubUpdateCheckResult?>(null) }
+  var isCheckingHeaderUpdate by remember { mutableStateOf(false) }
+
+  pendingReleasePreview?.let { preview ->
+    GitHubReleaseNotesUpdateDialog(
+      update = preview,
+      onDownloadNow = {
+        val targetUrl = preview.directApkDownloadUrl.ifBlank { preview.releasePageUrl }
+        if (targetUrl.isNotBlank()) {
+          val downloadedApk = GitHubAppUpdaterService.markUpdateDownloadedAndOpenUrl(
+            context = context,
+            apkOrReleaseUrl = targetUrl,
+            syncedVersionId = preview.latestCommitShaShort,
+            versionLabel = preview.remoteVersionLabel
+          )
+          if (downloadedApk) {
+            onShowStatusBanner("Downloading verified APK (${preview.remoteVersionLabel}) from GitHub Releases...")
+          } else {
+            val slug = if (preview.resolvedRepo.isNotBlank()) {
+              "${preview.resolvedOwner}/${preview.resolvedRepo}"
+            } else {
+              preview.resolvedOwner
+            }
+            onShowStatusBanner("Opened verified GitHub page for $slug (${preview.remoteVersionLabel})")
+          }
+        }
+        pendingReleasePreview = null
+      },
+      onDismissLater = {
+        pendingReleasePreview = null
+      }
+    )
+  }
 
   val gh2026 = InitialLeaveSeedData.tnGovtPublicHolidays2026.size
   val rh2026 = InitialLeaveSeedData.tnRestrictedHolidays2026.size
@@ -533,9 +566,10 @@ fun EnterpriseSettingsPageContent(
                 borderAlpha = 0.38f,
                 neu = neu
               )
-              .clickable {
+              .clickable(enabled = !isCheckingHeaderUpdate) {
                 activeSubTab = 2
-                onShowStatusBanner("Connecting to GitHub repository & checking latest release...")
+                isCheckingHeaderUpdate = true
+                onShowStatusBanner("Checking GitHub Releases & changelog...")
                 headerScope.launch {
                   val owner = GitHubAppUpdaterService.getOwner(context)
                   val repo = GitHubAppUpdaterService.getRepo(context)
@@ -546,24 +580,9 @@ fun EnterpriseSettingsPageContent(
                     repoInput = repo,
                     branchInput = branch
                   )
-                  val targetUrl = result.directApkDownloadUrl.ifBlank { result.releasePageUrl }
-                  if (targetUrl.isNotBlank()) {
-                    val downloadedApk = GitHubAppUpdaterService.markUpdateDownloadedAndOpenUrl(
-                      context = context,
-                      apkOrReleaseUrl = targetUrl,
-                      syncedVersionId = result.latestCommitShaShort,
-                      versionLabel = result.remoteVersionLabel
-                    )
-                    if (downloadedApk) {
-                      onShowStatusBanner("Downloading verified APK (${result.remoteVersionLabel}) from GitHub Releases...")
-                    } else {
-                      val slug = if (result.resolvedRepo.isNotBlank()) {
-                        "${result.resolvedOwner}/${result.resolvedRepo}"
-                      } else {
-                        result.resolvedOwner
-                      }
-                      onShowStatusBanner("Opened verified GitHub page for $slug (${result.remoteVersionLabel})")
-                    }
+                  isCheckingHeaderUpdate = false
+                  if (result.isSuccess && (result.directApkDownloadUrl.isNotBlank() || result.releasePageUrl.isNotBlank())) {
+                    pendingReleasePreview = result
                   } else {
                     onShowStatusBanner(result.statusMessage)
                   }
@@ -3831,6 +3850,313 @@ private fun FirebaseRemoteConfigHolidayCard(
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis
+              )
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+fun GitHubReleaseNotesUpdateDialog(
+  update: GitHubUpdateCheckResult,
+  onDownloadNow: () -> Unit,
+  onDismissLater: () -> Unit
+) {
+  val neu = LocalNeumorphicColors.current
+  val accent = if (update.hasDirectApkAsset) EmeraldOptimal else neu.primaryAccent
+  val releaseNotesDisplay = remember(update.releaseBody, update.latestCommitMessage) {
+    val cleanBody = update.releaseBody
+      .replace(Regex("(?m)^#+\\s*"), "• ")
+      .replace("**", "")
+      .trim()
+    when {
+      cleanBody.isNotBlank() -> cleanBody.take(650)
+      update.latestCommitMessage.isNotBlank() -> "• ${update.latestCommitMessage}"
+      else -> "Latest verified build on GitHub (${update.resolvedOwner}/${update.resolvedRepo})."
+    }
+  }
+
+  Dialog(
+    onDismissRequest = onDismissLater,
+    properties = DialogProperties(usePlatformDefaultWidth = false)
+  ) {
+    Box(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(horizontal = 18.dp)
+        .neumorphicExtruded(
+          shape = RoundedCornerShape(22.dp),
+          elevation = 7.dp,
+          blurRadius = 14.dp,
+          accentTint = accent,
+          accentTintAlpha = 0.04f,
+          borderAlpha = 0.36f,
+          neu = neu
+        )
+        .padding(18.dp)
+        .testTag("github_release_notes_dialog")
+    ) {
+      Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+      ) {
+        // Header Row
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.weight(1f)
+          ) {
+            Box(
+              modifier = Modifier
+                .size(38.dp)
+                .neumorphicInset(
+                  shape = RoundedCornerShape(11.dp),
+                  depth = 2.4.dp,
+                  blurRadius = 5.dp,
+                  accentTint = accent,
+                  accentTintAlpha = 0.14f,
+                  neu = neu
+                ),
+              contentAlignment = Alignment.Center
+            ) {
+              Icon(
+                imageVector = Icons.Default.CloudSync,
+                contentDescription = null,
+                tint = accent,
+                modifier = Modifier.size(20.dp)
+              )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+              Text(
+                text = if (update.updateAvailable) "NEW APP UPDATE AVAILABLE" else "GITHUB RELEASE STATUS",
+                fontFamily = JetBrainsMonoFontFamily,
+                fontSize = 9.5.sp,
+                letterSpacing = 0.4.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = accent,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+              )
+              Text(
+                text = "${update.resolvedOwner}/${update.resolvedRepo.ifBlank { "Releases" }}",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.ExtraBold,
+                color = neu.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+              )
+            }
+          }
+          Box(
+            modifier = Modifier
+              .size(32.dp)
+              .neumorphicExtruded(
+                shape = CircleShape,
+                elevation = 2.dp,
+                blurRadius = 4.dp,
+                neu = neu
+              )
+              .clickable { onDismissLater() },
+            contentAlignment = Alignment.Center
+          ) {
+            Icon(
+              imageVector = Icons.Default.Close,
+              contentDescription = "Close",
+              tint = neu.textSecondary,
+              modifier = Modifier.size(16.dp)
+            )
+          }
+        }
+
+        // 2-Column Recessed Version Comparison Strip (Installed -> Latest)
+        Row(
+          modifier = Modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min),
+          horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+          Box(
+            modifier = Modifier
+              .weight(1f)
+              .fillMaxHeight()
+              .neumorphicInset(
+                shape = RoundedCornerShape(13.dp),
+                depth = 2.6.dp,
+                blurRadius = 5.5.dp,
+                neu = neu
+              )
+              .padding(horizontal = 10.dp, vertical = 9.dp)
+          ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+              Text(
+                text = "INSTALLED",
+                fontFamily = JetBrainsMonoFontFamily,
+                fontSize = 8.5.sp,
+                fontWeight = FontWeight.Bold,
+                color = neu.textSecondary
+              )
+              Text(
+                text = update.currentInstalledVersion,
+                fontFamily = JetBrainsMonoFontFamily,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = neu.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+              )
+            }
+          }
+
+          Box(
+            modifier = Modifier
+              .weight(1f)
+              .fillMaxHeight()
+              .neumorphicInset(
+                shape = RoundedCornerShape(13.dp),
+                depth = 2.6.dp,
+                blurRadius = 5.5.dp,
+                accentTint = accent,
+                accentTintAlpha = 0.08f,
+                borderColor = accent.copy(alpha = 0.32f),
+                neu = neu
+              )
+              .padding(horizontal = 10.dp, vertical = 9.dp)
+          ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+              Text(
+                text = "LATEST ON GITHUB",
+                fontFamily = JetBrainsMonoFontFamily,
+                fontSize = 8.5.sp,
+                fontWeight = FontWeight.Bold,
+                color = accent
+              )
+              Text(
+                text = update.remoteVersionLabel,
+                fontFamily = JetBrainsMonoFontFamily,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = accent,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+              )
+            }
+          }
+        }
+
+        // Release Notes / Changelog Carved Well
+        Box(
+          modifier = Modifier
+            .fillMaxWidth()
+            .neumorphicInset(
+              shape = RoundedCornerShape(14.dp),
+              depth = 2.6.dp,
+              blurRadius = 5.5.dp,
+              neu = neu
+            )
+            .padding(12.dp)
+        ) {
+          Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically
+            ) {
+              Text(
+                text = "WHAT'S NEW / RELEASE NOTES",
+                fontFamily = JetBrainsMonoFontFamily,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = neu.primaryAccent
+              )
+              if (update.publishedAtFormatted.isNotBlank()) {
+                Text(
+                  text = update.publishedAtFormatted,
+                  fontFamily = JetBrainsMonoFontFamily,
+                  fontSize = 8.5.sp,
+                  color = neu.textSecondary
+                )
+              }
+            }
+            Text(
+              text = releaseNotesDisplay,
+              style = MaterialTheme.typography.bodySmall.copy(
+                fontSize = 11.5.sp,
+                lineHeight = 16.sp
+              ),
+              color = neu.textPrimary,
+              maxLines = 8,
+              overflow = TextOverflow.Ellipsis
+            )
+          }
+        }
+
+        // Action Row (Later | Download APK / Open Release)
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+          Box(
+            modifier = Modifier
+              .weight(0.8f)
+              .height(44.dp)
+              .neumorphicExtruded(
+                shape = RoundedCornerShape(12.dp),
+                elevation = 2.2.dp,
+                blurRadius = 4.5.dp,
+                neu = neu
+              )
+              .clickable { onDismissLater() }
+              .testTag("github_update_later_btn"),
+            contentAlignment = Alignment.Center
+          ) {
+            Text(
+              text = "Later",
+              fontSize = 12.5.sp,
+              fontWeight = FontWeight.Bold,
+              color = neu.textSecondary
+            )
+          }
+
+          Box(
+            modifier = Modifier
+              .weight(1.4f)
+              .height(44.dp)
+              .neumorphicExtruded(
+                shape = RoundedCornerShape(12.dp),
+                elevation = 3.dp,
+                blurRadius = 6.dp,
+                surfaceColor = accent,
+                neu = neu
+              )
+              .clickable { onDownloadNow() }
+              .testTag("github_update_download_btn"),
+            contentAlignment = Alignment.Center
+          ) {
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+              Icon(
+                imageVector = Icons.Default.CloudSync,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(16.dp)
+              )
+              Text(
+                text = if (update.hasDirectApkAsset) "Download APK" else "Open Release",
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = Color.White,
+                maxLines = 1,
+                softWrap = false
               )
             }
           }

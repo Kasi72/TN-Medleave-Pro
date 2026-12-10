@@ -3,8 +3,16 @@ package com.example.ui
 import android.graphics.BlurMaskFilter
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -13,6 +21,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -75,10 +85,13 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -126,10 +139,83 @@ private fun makeBlurPaint(color: Color, blurPx: Float): android.graphics.Paint {
 }
 
 /**
- * Core ui-neumorphism 3D Extruded / Raised Soft-UI Modifier (https://akaspanion.github.io/ui-neumorphism/).
- * Renders dual opposite directional soft shadows (top-left bright specular highlight + bottom-right deep ambient shadow)
- * outside the shape bounds, plus a dynamic size-aware 145-degree convex dome surface gradient and a directional
- * 3D bevel rim (bright top-left light edge -> deep bottom-right shadow edge).
+ * Machined keycap press-depression micro-scale modifier.
+ * Smoothly depresses any interactive surface while held and springs back cleanly on release.
+ */
+@Composable
+fun Modifier.neumorphicPressScale(
+  interactionSource: MutableInteractionSource,
+  pressedScale: Float = 0.974f
+): Modifier {
+  val isPressed by interactionSource.collectIsPressedAsState()
+  val scale by animateFloatAsState(
+    targetValue = if (isPressed) pressedScale else 1f,
+    animationSpec = spring(
+      dampingRatio = 0.68f,
+      stiffness = Spring.StiffnessMediumLow
+    ),
+    label = "neu_press_scale"
+  )
+  return this.graphicsLayer {
+    scaleX = scale
+    scaleY = scale
+  }
+}
+
+/**
+ * Calm, Swiss-instrument ambient breathing telemetry dot (2.8s soft outer halo + crisp core dot).
+ */
+@Composable
+fun BreathingTelemetryDot(
+  color: Color,
+  modifier: Modifier = Modifier,
+  dotSize: Dp = 6.dp,
+  haloScaleMax: Float = 2.05f,
+  borderColor: Color? = null
+) {
+  val transition = rememberInfiniteTransition(label = "telemetry_breathe")
+  val pulse by transition.animateFloat(
+    initialValue = 0f,
+    targetValue = 1f,
+    animationSpec = infiniteRepeatable(
+      animation = tween(durationMillis = 2800, easing = FastOutSlowInEasing),
+      repeatMode = RepeatMode.Restart
+    ),
+    label = "telemetry_pulse_fraction"
+  )
+  val haloScale = 1f + ((haloScaleMax - 1f) * pulse)
+  val haloAlpha = (1f - pulse) * 0.42f
+
+  Box(
+    modifier = modifier.size(dotSize * 1.9f),
+    contentAlignment = Alignment.Center
+  ) {
+    Box(
+      modifier = Modifier
+        .size(dotSize)
+        .graphicsLayer {
+          scaleX = haloScale
+          scaleY = haloScale
+          alpha = haloAlpha
+        }
+        .clip(CircleShape)
+        .background(color)
+    )
+    Box(
+      modifier = Modifier
+        .size(dotSize)
+        .clip(CircleShape)
+        .background(color)
+        .then(
+          if (borderColor != null) Modifier.border(1.dp, borderColor, CircleShape) else Modifier
+        )
+    )
+  }
+}
+
+/**
+ * Core ui-neumorphism 3D Extruded / Raised Soft-UI Modifier with Dual-Layer Optical Studio Shadows
+ * (tight grounding contact shadow + soft diffused ambient penumbra) and accent-refracted 45-degree specular bevel rim.
  */
 @Composable
 fun Modifier.neumorphicExtruded(
@@ -147,8 +233,6 @@ fun Modifier.neumorphicExtruded(
     surfaceColor != neu.surfaceRaised &&
     surfaceColor != neu.baseBg &&
     surfaceColor != neu.surfaceInset
-  // Authentic ui-neumorphism: standard cards & pills stay pure monochromatic clay (neu.surfaceRaised)
-  // so top-left #FFFFFF highlights and bottom-right cool-slate shadows create genuine physical relief.
   val baseFill = if (isVividFill) {
     surfaceColor!!
   } else if (accentTint != null && accentTintAlpha > 0.10f) {
@@ -157,46 +241,73 @@ fun Modifier.neumorphicExtruded(
     surfaceColor ?: neu.surfaceRaised
   }
   val topLeftConvex = if (isVividFill) {
-    lerp(baseFill, Color.White, 0.24f)
+    lerp(baseFill, Color.White, 0.25f)
   } else {
-    lerp(baseFill, neu.bevelHighlight, if (neu.isDark) 0.26f else 0.55f)
+    lerp(baseFill, neu.bevelHighlight, if (neu.isDark) 0.27f else 0.58f)
   }
   val bottomRightConvex = if (isVividFill) {
     lerp(baseFill, Color.Black, 0.20f)
   } else {
-    lerp(baseFill, neu.darkShadow, if (neu.isDark) 0.22f else 0.16f)
+    lerp(baseFill, neu.darkShadow, if (neu.isDark) 0.22f else 0.15f)
   }
-  val rimStart = if (isVividFill) {
-    Color.White.copy(alpha = 0.78f)
+
+  // Honor borderAlpha & refract a subtle whisper of accentTint along the 45° bevel rim
+  val rimStrength = (borderAlpha / 0.48f).coerceIn(0.45f, 1.35f)
+  val rimStartBase = if (isVividFill) {
+    Color.White.copy(alpha = (0.76f * rimStrength).coerceIn(0.35f, 0.92f))
   } else {
-    neu.lightShadow.copy(alpha = if (neu.isDark) 0.72f else 0.96f)
+    neu.lightShadow.copy(alpha = ((if (neu.isDark) 0.68f else 0.94f) * rimStrength).coerceIn(0.28f, 0.98f))
   }
-  val rimMid = if (isVividFill) {
+  val rimMidBase = if (isVividFill) {
     baseFill.copy(alpha = 0.35f)
+  } else if (accentTint != null && accentTintAlpha > 0.02f) {
+    lerp(neu.lightShadow, accentTint, 0.38f).copy(
+      alpha = ((if (neu.isDark) 0.26f else 0.34f) * rimStrength).coerceIn(0.12f, 0.55f)
+    )
   } else {
-    neu.lightShadow.copy(alpha = if (neu.isDark) 0.18f else 0.38f)
+    neu.lightShadow.copy(alpha = ((if (neu.isDark) 0.18f else 0.36f) * rimStrength).coerceIn(0.10f, 0.52f))
   }
-  val rimEnd = if (isVividFill) {
-    Color.Black.copy(alpha = 0.32f)
+  val rimEndBase = if (isVividFill) {
+    Color.Black.copy(alpha = (0.30f * rimStrength).coerceIn(0.16f, 0.48f))
+  } else if (accentTint != null && accentTintAlpha > 0.06f) {
+    lerp(neu.darkShadow, accentTint, 0.24f).copy(
+      alpha = ((if (neu.isDark) 0.46f else 0.28f) * rimStrength).coerceIn(0.14f, 0.58f)
+    )
   } else {
-    neu.darkShadow.copy(alpha = if (neu.isDark) 0.48f else 0.26f)
+    neu.darkShadow.copy(alpha = ((if (neu.isDark) 0.48f else 0.26f) * rimStrength).coerceIn(0.14f, 0.56f))
   }
-  val castDarkShadow = if (isVividFill) {
-    lerp(neu.darkShadow, baseFill, 0.32f).copy(alpha = if (neu.isDark) 0.90f else 0.80f)
+
+  val penumbraDark = if (isVividFill) {
+    lerp(neu.darkShadow, baseFill, 0.30f).copy(alpha = if (neu.isDark) 0.72f else 0.62f)
   } else {
-    neu.darkShadow.copy(alpha = if (neu.isDark) 0.94f else 0.86f)
+    neu.darkShadow.copy(alpha = if (neu.isDark) 0.78f else 0.68f)
   }
-  val castLightShadow = neu.lightShadow.copy(alpha = if (neu.isDark) 0.80f else 0.98f)
+  val contactDark = if (isVividFill) {
+    lerp(neu.darkShadow, baseFill, 0.36f).copy(alpha = if (neu.isDark) 0.68f else 0.54f)
+  } else {
+    neu.darkShadow.copy(alpha = if (neu.isDark) 0.64f else 0.48f)
+  }
+  val penumbraLight = neu.lightShadow.copy(alpha = if (neu.isDark) 0.64f else 0.88f)
+  val contactLight = neu.lightShadow.copy(alpha = if (neu.isDark) 0.52f else 0.76f)
 
   return this
     .drawWithCache {
-      val offsetPx = (elevation.toPx() * 1.05f)
-      val blurPx = (blurRadius.toPx() * 1.22f)
+      val offsetPx = (elevation.toPx() * 1.04f)
+      val blurPx = (blurRadius.toPx() * 1.18f)
+      val contactOffsetPx = offsetPx * 0.42f
+      val contactBlurPx = (blurPx * 0.40f).coerceAtLeast(1.2f)
+      val penumbraOffsetPx = offsetPx * 1.12f
+      val penumbraBlurPx = (blurPx * 1.12f).coerceAtLeast(2f)
+
       val outline = shape.createOutline(size, layoutDirection, this)
       val composePath = outlineToComposePath(outline)
       val androidPath = composePath.asAndroidPath()
-      val lightPaint = makeBlurPaint(castLightShadow, blurPx * 0.95f)
-      val darkPaint = makeBlurPaint(castDarkShadow, blurPx)
+
+      val penumbraLightPaint = makeBlurPaint(penumbraLight, penumbraBlurPx * 0.94f)
+      val contactLightPaint = makeBlurPaint(contactLight, contactBlurPx)
+      val penumbraDarkPaint = makeBlurPaint(penumbraDark, penumbraBlurPx)
+      val contactDarkPaint = makeBlurPaint(contactDark, contactBlurPx)
+
       val endOffset = Offset(
         x = size.width.coerceAtLeast(64f),
         y = size.height.coerceAtLeast(64f)
@@ -207,25 +318,42 @@ fun Modifier.neumorphicExtruded(
         end = endOffset
       )
       val bevelRimBrush = Brush.linearGradient(
-        colors = listOf(rimStart, rimMid, rimEnd),
+        colors = listOf(rimStartBase, rimMidBase, rimEndBase),
         start = Offset.Zero,
         end = endOffset
       )
       val rimStrokeWidth = (if (isVividFill) 1.2.dp else 1.15.dp).toPx()
 
       onDrawBehind {
-        // 1. Deep 135-Degree Dual Opposing Cast Shadows (Top-Left Specular Bloom + Bottom-Right Ambient Drop)
+        // 1. Dual-Layer Optical Studio Cast Shadows:
+        //    Wide Ambient Penumbra + Tight Grounding Contact Shadow
         drawIntoCanvas { canvas ->
           val nc = canvas.nativeCanvas
-          nc.save()
-          nc.translate(-offsetPx, -offsetPx)
-          nc.drawPath(androidPath, lightPaint)
-          nc.restore()
+          if (offsetPx > 0.35f) {
+            // Soft outer specular penumbra
+            nc.save()
+            nc.translate(-penumbraOffsetPx, -penumbraOffsetPx)
+            nc.drawPath(androidPath, penumbraLightPaint)
+            nc.restore()
 
-          nc.save()
-          nc.translate(offsetPx, offsetPx)
-          nc.drawPath(androidPath, darkPaint)
-          nc.restore()
+            // Crisp contact highlight edge
+            nc.save()
+            nc.translate(-contactOffsetPx, -contactOffsetPx)
+            nc.drawPath(androidPath, contactLightPaint)
+            nc.restore()
+
+            // Wide soft ambient drop shadow
+            nc.save()
+            nc.translate(penumbraOffsetPx, penumbraOffsetPx)
+            nc.drawPath(androidPath, penumbraDarkPaint)
+            nc.restore()
+
+            // Crisp grounding contact shadow
+            nc.save()
+            nc.translate(contactOffsetPx, contactOffsetPx)
+            nc.drawPath(androidPath, contactDarkPaint)
+            nc.restore()
+          }
         }
 
         // 2. 135-Degree 3D Convex Dome Surface Fill
@@ -234,7 +362,7 @@ fun Modifier.neumorphicExtruded(
           brush = convexSurfaceBrush
         )
 
-        // 3. Monochromatic Sculpted 3D Bevel Rim (Top-Left Specular White -> Bottom-Right Soft Shadow)
+        // 3. Sculpted 3D Bevel Rim with subtle accent edge refraction
         if (showBorder) {
           drawPath(
             path = composePath,
@@ -249,8 +377,8 @@ fun Modifier.neumorphicExtruded(
 
 /**
  * Core ui-neumorphism 3D Inset / Carved Soft-UI Modifier.
- * Renders a deep, physically pressed concave cushion well with dual inner cast shadows
- * (top-left inner dark shadow + bottom-right pure #FFFFFF specular catch-light) and a soft inner lip rim.
+ * Renders a physically pressed concave cushion well with dual-layer inner shadows
+ * (ambient pocket shadow + crisp machined inner lip crease) and optional accent-tinted inner catch-light.
  */
 @Composable
 fun Modifier.neumorphicInset(
@@ -270,15 +398,27 @@ fun Modifier.neumorphicInset(
   }
   val concaveTopLeft = lerp(baseFill, neu.darkShadow, if (neu.isDark) 0.28f else 0.18f)
   val concaveBottomRight = lerp(baseFill, neu.lightShadow, if (neu.isDark) 0.22f else 0.72f)
-  val innerRimTopLeft = neu.darkShadow.copy(alpha = if (neu.isDark) 0.72f else 0.52f)
-  val innerRimBottomRight = neu.lightShadow.copy(alpha = if (neu.isDark) 0.68f else 0.98f)
+  val innerRimTopLeft = if (borderColor != null) {
+    lerp(neu.darkShadow, borderColor, 0.42f).copy(alpha = if (neu.isDark) 0.76f else 0.58f)
+  } else {
+    neu.darkShadow.copy(alpha = if (neu.isDark) 0.72f else 0.52f)
+  }
+  val innerRimMid = borderColor?.copy(alpha = 0.34f) ?: Color.Transparent
+  val innerRimBottomRight = if (borderColor != null) {
+    lerp(neu.lightShadow, borderColor, 0.26f).copy(alpha = if (neu.isDark) 0.72f else 0.96f)
+  } else {
+    neu.lightShadow.copy(alpha = if (neu.isDark) 0.68f else 0.98f)
+  }
 
   return this
     .clip(shape)
     .drawWithCache {
       val isMicroWell = size.minDimension <= 36.dp.toPx()
-      val offsetPx = (depth.toPx() * if (isMicroWell) 0.85f else 1.08f)
-      val blurPx = (blurRadius.toPx() * if (isMicroWell) 0.92f else 1.20f)
+      val offsetPx = (depth.toPx() * if (isMicroWell) 0.85f else 1.06f)
+      val blurPx = (blurRadius.toPx() * if (isMicroWell) 0.92f else 1.16f)
+      val creaseOffsetPx = offsetPx * 0.44f
+      val creaseBlurPx = (blurPx * 0.40f).coerceAtLeast(1.2f)
+
       val outline = shape.createOutline(size, layoutDirection, this)
       val holePath = outlineToComposePath(outline)
       val pad = (blurPx * 2f) + offsetPx + 24f
@@ -288,16 +428,18 @@ fun Modifier.neumorphicInset(
       val ringPath = Path.combine(PathOperation.Difference, outerRect, holePath)
       val androidRing = ringPath.asAndroidPath()
       val darkAlpha = if (isMicroWell) {
-        if (neu.isDark) 0.76f else 0.66f
+        if (neu.isDark) 0.74f else 0.62f
       } else {
-        if (neu.isDark) 0.92f else 0.86f
+        if (neu.isDark) 0.78f else 0.72f
       }
+      val creaseDarkAlpha = if (neu.isDark) 0.56f else 0.42f
       val lightAlpha = if (isMicroWell) {
-        if (neu.isDark) 0.68f else 0.95f
+        if (neu.isDark) 0.68f else 0.94f
       } else {
-        if (neu.isDark) 0.85f else 1.0f
+        if (neu.isDark) 0.82f else 0.96f
       }
       val darkPaint = makeBlurPaint(neu.darkShadow.copy(alpha = darkAlpha), blurPx)
+      val creaseDarkPaint = makeBlurPaint(neu.darkShadow.copy(alpha = creaseDarkAlpha), creaseBlurPx)
       val lightPaint = makeBlurPaint(neu.lightShadow.copy(alpha = lightAlpha), blurPx)
       val endOffset = Offset(
         x = size.width.coerceAtLeast(48f),
@@ -309,7 +451,7 @@ fun Modifier.neumorphicInset(
         end = endOffset
       )
       val innerEtchRimBrush = Brush.linearGradient(
-        colors = listOf(innerRimTopLeft, Color.Transparent, innerRimBottomRight),
+        colors = listOf(innerRimTopLeft, innerRimMid, innerRimBottomRight),
         start = Offset.Zero,
         end = endOffset
       )
@@ -321,7 +463,7 @@ fun Modifier.neumorphicInset(
           brush = concaveSurfaceBrush
         )
 
-        // 2. Deep Dual Inner Cast Shadows (Top-Left Dark Wall + Bottom-Right Pure White Specular Catch-Light)
+        // 2. Dual-Layer Inner Cast Shadows (Deep Ambient Wall + Tight Machined Lip Crease + Specular Catch-Light)
         drawIntoCanvas { canvas ->
           canvas.save()
           canvas.clipPath(holePath)
@@ -331,6 +473,13 @@ fun Modifier.neumorphicInset(
           nc.drawPath(androidRing, darkPaint)
           nc.restore()
 
+          if (!isMicroWell) {
+            nc.save()
+            nc.translate(creaseOffsetPx, creaseOffsetPx)
+            nc.drawPath(androidRing, creaseDarkPaint)
+            nc.restore()
+          }
+
           nc.save()
           nc.translate(-offsetPx, -offsetPx)
           nc.drawPath(androidRing, lightPaint)
@@ -338,7 +487,7 @@ fun Modifier.neumorphicInset(
           canvas.restore()
         }
 
-        // 3. Carved Inner Lip Rim (Directional Etched Groove)
+        // 3. Carved Inner Lip Rim (Directional Etched Groove with optional accent catch-light)
         drawPath(
           path = holePath,
           brush = innerEtchRimBrush,
@@ -382,7 +531,7 @@ fun NeumorphicGroovedDivider(
 }
 
 /**
- * Tactile 3D Neumorphic Checkbox (Carved Inset Square Well when unchecked -> Extruded 3D Jewel Keycap when checked).
+ * Tactile 3D Neumorphic Checkbox (Carved Inset Square Well when unchecked -> Extruded 3D Jewel Keycap with spring reveal when checked).
  */
 @Composable
 fun NeumorphicCheckbox(
@@ -392,9 +541,25 @@ fun NeumorphicCheckbox(
   accentColor: Color = LocalNeumorphicColors.current.primaryAccent
 ) {
   val neu = LocalNeumorphicColors.current
+  val haptics = LocalHapticFeedback.current
+  val interactionSource = remember { MutableInteractionSource() }
+  val checkScale by animateFloatAsState(
+    targetValue = if (checked) 1f else 0.35f,
+    animationSpec = spring(
+      dampingRatio = Spring.DampingRatioMediumBouncy,
+      stiffness = Spring.StiffnessMedium
+    ),
+    label = "neu_checkbox_scale"
+  )
+  val checkAlpha by animateFloatAsState(
+    targetValue = if (checked) 1f else 0f,
+    animationSpec = tween(durationMillis = 160),
+    label = "neu_checkbox_alpha"
+  )
   Box(
     modifier = modifier
       .size(26.dp)
+      .neumorphicPressScale(interactionSource, pressedScale = 0.90f)
       .then(
         if (checked) {
           Modifier.neumorphicExtruded(
@@ -415,17 +580,30 @@ fun NeumorphicCheckbox(
           )
         }
       )
-      .clickable { onCheckedChange(!checked) },
+      .clickable(
+        interactionSource = interactionSource,
+        indication = null
+      ) {
+        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        onCheckedChange(!checked)
+      },
     contentAlignment = Alignment.Center
   ) {
-    if (checked) {
+    if (checkAlpha > 0.02f) {
       Icon(
         imageVector = Icons.Default.CheckCircle,
         contentDescription = "Checked",
         tint = Color.White,
-        modifier = Modifier.size(16.dp)
+        modifier = Modifier
+          .size(16.dp)
+          .graphicsLayer {
+            scaleX = checkScale
+            scaleY = checkScale
+            alpha = checkAlpha
+          }
       )
-    } else {
+    }
+    if (!checked) {
       Box(
         modifier = Modifier
           .size(8.dp)
@@ -454,7 +632,7 @@ fun Modifier.neumorphicTextFieldWell(
 }
 
 /**
- * Reusable Neumorphic Soft-UI 3D Pill/Track Linear Progress Bar (Carved 3D Inset trough + Convex 3D Glowing Fill).
+ * Reusable Neumorphic Soft-UI 3D Pill/Track Linear Progress Bar (Carved 3D Inset trough + Spring-Animated Convex 3D Glowing Fill + Specular Top Sheen).
  */
 @Composable
 fun NeumorphicLinearProgress(
@@ -463,8 +641,16 @@ fun NeumorphicLinearProgress(
   modifier: Modifier = Modifier,
   height: Dp = 10.dp
 ) {
-  val clamped = progress.coerceIn(0f, 1f)
-  val topGloss = lerp(accentColor, Color.White, 0.34f)
+  val clampedTarget = progress.coerceIn(0f, 1f)
+  val animatedProgress by animateFloatAsState(
+    targetValue = clampedTarget,
+    animationSpec = spring(
+      dampingRatio = 0.82f,
+      stiffness = 260f
+    ),
+    label = "neu_linear_progress"
+  )
+  val topGloss = lerp(accentColor, Color.White, 0.38f)
   val bottomDepth = lerp(accentColor, Color.Black, 0.16f)
   Box(
     modifier = modifier
@@ -477,10 +663,10 @@ fun NeumorphicLinearProgress(
       )
       .padding(1.75.dp)
   ) {
-    if (clamped > 0.01f) {
+    if (animatedProgress > 0.01f) {
       Box(
         modifier = Modifier
-          .fillMaxWidth(clamped.coerceAtLeast(0.05f))
+          .fillMaxWidth(animatedProgress.coerceIn(0.05f, 1f))
           .fillMaxHeight()
           .clip(IosSharpMicroShape)
           .background(
@@ -494,18 +680,28 @@ fun NeumorphicLinearProgress(
           )
           .border(
             width = 0.6.dp,
-            color = Color.White.copy(alpha = 0.45f),
+            color = Color.White.copy(alpha = 0.48f),
             shape = IosSharpMicroShape
           )
-      )
+      ) {
+        // Whisper-thin upper specular glint line along the filled capsule
+        Box(
+          modifier = Modifier
+            .align(Alignment.TopCenter)
+            .fillMaxWidth()
+            .padding(horizontal = 3.dp, vertical = 1.dp)
+            .height(1.2.dp)
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = 0.42f))
+        )
+      }
     }
   }
 }
 
 /**
- * Standardized Tactile 3D Neumorphic Functional Action Keycap Button.
- * Guarantees that every button performing the same functional role across the app shares
- * the exact same jewel-tone fill, 3D convex dome sheen, dual cast shadow, and crisp white text.
+ * Standardized Tactile 3D Neumorphic Functional Action Keycap Button with physical press-depression physics.
+ * Physically depresses into the clay when pressed (scale 0.974x + elevation/shadow collapse) and springs back cleanly.
  */
 @Composable
 fun NeumorphicFunctionalButton(
@@ -519,9 +715,26 @@ fun NeumorphicFunctionalButton(
 ) {
   val neu = LocalNeumorphicColors.current
   val actions = LocalFunctionalActionColors.current
+  val haptics = LocalHapticFeedback.current
+  val interactionSource = remember { MutableInteractionSource() }
+  val isPressed by interactionSource.collectIsPressedAsState()
+
   val roleColor = actions.colorFor(role)
   val fillColor = if (enabled) roleColor else neu.surfaceInset
   val contentColor = if (enabled) Color.White else neu.textSecondary.copy(alpha = 0.65f)
+
+  val restingElevation = if (compact) 4.dp else 5.5.dp
+  val restingBlur = if (compact) 8.dp else 11.dp
+  val dynamicElevation by animateDpAsState(
+    targetValue = if (isPressed) restingElevation * 0.28f else restingElevation,
+    animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+    label = "neu_btn_elevation"
+  )
+  val dynamicBlur by animateDpAsState(
+    targetValue = if (isPressed) restingBlur * 0.35f else restingBlur,
+    animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+    label = "neu_btn_blur"
+  )
 
   Box(
     modifier = modifier
@@ -529,16 +742,24 @@ fun NeumorphicFunctionalButton(
       .then(
         if (enabled) {
           Modifier
+            .neumorphicPressScale(interactionSource, pressedScale = 0.974f)
             .neumorphicExtruded(
               shape = IosSharpButtonShape,
-              elevation = if (compact) 4.dp else 5.5.dp,
-              blurRadius = if (compact) 8.dp else 11.dp,
+              elevation = dynamicElevation,
+              blurRadius = dynamicBlur,
               surfaceColor = fillColor,
               showBorder = true,
-              borderAlpha = 0.55f,
+              borderAlpha = if (isPressed) 0.32f else 0.56f,
               neu = neu
             )
-            .clickable(onClick = onClick)
+            .clickable(
+              interactionSource = interactionSource,
+              indication = null,
+              onClick = {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onClick()
+              }
+            )
         } else {
           Modifier.neumorphicInset(
             shape = IosSharpButtonShape,
@@ -580,7 +801,8 @@ fun NeumorphicFunctionalButton(
 }
 
 /**
- * Reusable ui-neumorphism Tactile 3D Soft-UI Switch (Carved Inset Track + 3D Extruded Dome Thumb with LED indicator dot).
+ * Reusable ui-neumorphism Tactile 3D Soft-UI Switch
+ * (Carved Inset Track + 3D Extruded Dome Thumb with press squish & glowing LED halo).
  */
 @Composable
 fun NeumorphicSwitch(
@@ -590,15 +812,29 @@ fun NeumorphicSwitch(
   accentColor: Color = LocalNeumorphicColors.current.primaryAccent
 ) {
   val neu = LocalNeumorphicColors.current
+  val haptics = LocalHapticFeedback.current
+  val interactionSource = remember { MutableInteractionSource() }
+  val isPressed by interactionSource.collectIsPressedAsState()
+
+  val thumbWidth by animateDpAsState(
+    targetValue = if (isPressed) 27.dp else 24.dp,
+    animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMedium),
+    label = "neu_switch_thumb_w"
+  )
   val thumbOffset by animateDpAsState(
-    targetValue = if (checked) 23.dp else 3.dp,
-    animationSpec = spring(),
+    targetValue = if (checked) (if (isPressed) 20.dp else 23.dp) else 3.dp,
+    animationSpec = spring(dampingRatio = 0.72f, stiffness = 360f),
     label = "neu_switch_offset"
   )
   val trackBg by animateColorAsState(
     targetValue = if (checked) lerp(neu.surfaceInset, accentColor, 0.28f) else neu.surfaceInset,
     animationSpec = spring(),
     label = "neu_switch_bg"
+  )
+  val thumbBg by animateColorAsState(
+    targetValue = if (checked) accentColor else neu.surfaceRaised,
+    animationSpec = spring(),
+    label = "neu_switch_thumb_bg"
   )
 
   Box(
@@ -612,23 +848,38 @@ fun NeumorphicSwitch(
         surfaceColor = trackBg,
         borderColor = if (checked) accentColor.copy(alpha = 0.55f) else null
       )
-      .clickable { onCheckedChange(!checked) },
+      .clickable(
+        interactionSource = interactionSource,
+        indication = null
+      ) {
+        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        onCheckedChange(!checked)
+      },
     contentAlignment = Alignment.CenterStart
   ) {
     Box(
       modifier = Modifier
         .offset(x = thumbOffset)
-        .size(24.dp)
+        .width(thumbWidth)
+        .height(24.dp)
         .neumorphicExtruded(
           shape = CircleShape,
-          elevation = 2.5.dp,
-          blurRadius = 5.dp,
-          surfaceColor = if (checked) accentColor else neu.surfaceRaised,
+          elevation = if (isPressed) 1.5.dp else 2.6.dp,
+          blurRadius = if (isPressed) 3.dp else 5.dp,
+          surfaceColor = thumbBg,
           showBorder = true,
-          borderAlpha = 0.55f
+          borderAlpha = 0.58f
         ),
       contentAlignment = Alignment.Center
     ) {
+      if (checked) {
+        Box(
+          modifier = Modifier
+            .size(12.dp)
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = 0.28f))
+        )
+      }
       Box(
         modifier = Modifier
           .size(6.dp)
@@ -820,17 +1071,37 @@ private fun IosControlCenterTile(
   modifier: Modifier = Modifier
 ) {
   val neu = LocalNeumorphicColors.current
+  val haptics = LocalHapticFeedback.current
+  val interactionSource = remember { MutableInteractionSource() }
+  val isPressed by interactionSource.collectIsPressedAsState()
+  val dynamicElevation by animateDpAsState(
+    targetValue = if (isPressed) 1.6.dp else 5.5.dp,
+    animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+    label = "cc_tile_elev"
+  )
+  val dynamicBlur by animateDpAsState(
+    targetValue = if (isPressed) 3.8.dp else 11.dp,
+    animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+    label = "cc_tile_blur"
+  )
   Box(
     modifier = modifier
+      .neumorphicPressScale(interactionSource, pressedScale = 0.976f)
       .neumorphicExtruded(
         shape = IosSharpButtonShape,
-        elevation = 5.5.dp,
-        blurRadius = 11.dp,
+        elevation = dynamicElevation,
+        blurRadius = dynamicBlur,
         accentTint = accent,
         accentTintAlpha = 0.055f,
-        borderAlpha = 0.42f
+        borderAlpha = if (isPressed) 0.28f else 0.44f
       )
-      .clickable { onClick() }
+      .clickable(
+        interactionSource = interactionSource,
+        indication = null
+      ) {
+        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        onClick()
+      }
   ) {
     Row(
       modifier = Modifier
@@ -1476,23 +1747,46 @@ fun ExecutiveCollapsibleAccordionCard(
 ) {
   var expanded by remember { mutableStateOf(initiallyExpanded) }
   val neu = LocalNeumorphicColors.current
+  val haptics = LocalHapticFeedback.current
+  val chevronRotation by animateFloatAsState(
+    targetValue = if (expanded) 180f else 0f,
+    animationSpec = spring(
+      dampingRatio = 0.74f,
+      stiffness = Spring.StiffnessMediumLow
+    ),
+    label = "accordion_chevron_rot"
+  )
+  val cardElevation by animateDpAsState(
+    targetValue = if (expanded) 6.5.dp else 4.8.dp,
+    animationSpec = spring(dampingRatio = 0.80f, stiffness = Spring.StiffnessMediumLow),
+    label = "accordion_card_elev"
+  )
+  val cardBlur by animateDpAsState(
+    targetValue = if (expanded) 13.dp else 9.5.dp,
+    animationSpec = spring(dampingRatio = 0.80f, stiffness = Spring.StiffnessMediumLow),
+    label = "accordion_card_blur"
+  )
+
   Box(
     modifier = modifier
       .fillMaxWidth()
       .neumorphicExtruded(
         shape = IosSharpCardShape,
-        elevation = if (expanded) 6.5.dp else 4.8.dp,
-        blurRadius = if (expanded) 13.dp else 9.5.dp,
+        elevation = cardElevation,
+        blurRadius = cardBlur,
         accentTint = accent,
         accentTintAlpha = 0.045f,
-        borderAlpha = if (expanded) 0.44f else 0.30f
+        borderAlpha = if (expanded) 0.46f else 0.30f
       )
   ) {
     Column(modifier = Modifier.fillMaxWidth()) {
       Row(
         modifier = Modifier
           .fillMaxWidth()
-          .clickable { expanded = !expanded }
+          .clickable {
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            expanded = !expanded
+          }
           .padding(horizontal = 14.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
@@ -1600,10 +1894,12 @@ fun ExecutiveCollapsibleAccordionCard(
             contentAlignment = Alignment.Center
           ) {
             Icon(
-              imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+              imageVector = Icons.Default.ExpandMore,
               contentDescription = if (expanded) "Collapse" else "Expand",
               tint = if (expanded) accent else neu.textSecondary,
-              modifier = Modifier.size(17.dp)
+              modifier = Modifier
+                .size(17.dp)
+                .graphicsLayer { rotationZ = chevronRotation }
             )
           }
         }

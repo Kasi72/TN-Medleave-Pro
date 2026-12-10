@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -43,6 +44,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,6 +54,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -100,7 +104,8 @@ fun ColGhAuditTabScreen(
   onClearLapsedCol: (com.example.domain.ColExpiryItem) -> Unit = {},
   onClearAllLapsedCols: (List<com.example.domain.ColExpiryItem>) -> Unit = {},
   onRestoreArchivedLapsedCols: () -> Unit = {},
-  isClearingLapsedCols: Boolean = false
+  isClearingLapsedCols: Boolean = false,
+  scrollToTopTrigger: Int = 0
 ) {
   var showAllYears by remember { mutableStateOf(false) }
   var selectedStatusFilter by remember { mutableStateOf<ColAuditStatus?>(null) }
@@ -138,7 +143,16 @@ fun ColGhAuditTabScreen(
     )
   }
 
+  val auditListState = rememberLazyListState()
+  val auditHaptics = LocalHapticFeedback.current
+  LaunchedEffect(scrollToTopTrigger) {
+    if (scrollToTopTrigger > 0) {
+      auditListState.animateScrollToItem(0)
+    }
+  }
+
   LazyColumn(
+    state = auditListState,
     modifier = Modifier
       .fillMaxSize()
       .testTag("col_gh_audit_tab_list"),
@@ -220,7 +234,7 @@ fun ColGhAuditTabScreen(
 
           Spacer(modifier = Modifier.height(14.dp))
 
-          // 4 Geometrically Uniform Audit Metrics Inset Wells
+          // 4 Interactive Filter Audit Metric Inset Wells (Tap to Filter Audit List)
           Row(
             modifier = Modifier
               .fillMaxWidth()
@@ -232,36 +246,64 @@ fun ColGhAuditTabScreen(
               value = "${audit.totalColTaken}",
               sub = "${audit.fullyAccountedColCount} Verified",
               accent = Color(0xFF0284C7),
+              isSelected = activeSubTab == 0 && selectedStatusFilter == ColAuditStatus.VERIFIED_MATCH,
+              onClick = {
+                auditHaptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                activeSubTab = 0
+                selectedStatusFilter = if (selectedStatusFilter == ColAuditStatus.VERIFIED_MATCH) null else ColAuditStatus.VERIFIED_MATCH
+              },
               modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight()
+                .testTag("audit_well_col_taken")
             )
             AuditStatMiniCard(
               label = "GH Worked",
               value = "${audit.totalGhWorked}",
-              sub = "Hospital Duty",
+              sub = "Show All",
               accent = Color(0xFF0D9488),
+              isSelected = activeSubTab == 0 && selectedStatusFilter == null,
+              onClick = {
+                auditHaptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                activeSubTab = 0
+                selectedStatusFilter = null
+              },
               modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight()
+                .testTag("audit_well_gh_worked")
             )
             AuditStatMiniCard(
               label = "Unpaired",
               value = "${audit.unaccountedColCount}",
-              sub = if (audit.unaccountedColCount == 0) "100% Clean" else "Needs Pair",
+              sub = if (audit.unaccountedColCount == 0) "100% Clean" else "Tap Filter",
               accent = if (audit.unaccountedColCount == 0) EmeraldOptimal else Color(0xFFDC2626),
+              isSelected = activeSubTab == 0 && selectedStatusFilter == ColAuditStatus.UNPAIRED_COL,
+              onClick = {
+                auditHaptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                activeSubTab = 0
+                selectedStatusFilter = if (selectedStatusFilter == ColAuditStatus.UNPAIRED_COL) null else ColAuditStatus.UNPAIRED_COL
+              },
               modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight()
+                .testTag("audit_well_unpaired")
             )
             AuditStatMiniCard(
               label = "Unused GH",
               value = "${audit.availableUnusedGhCount}",
-              sub = "Ready for COL",
+              sub = "Tap Claim",
               accent = Color(0xFFD97706),
+              isSelected = activeSubTab == 0 && selectedStatusFilter == ColAuditStatus.AVAILABLE_GH_CREDIT,
+              onClick = {
+                auditHaptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                activeSubTab = 0
+                selectedStatusFilter = if (selectedStatusFilter == ColAuditStatus.AVAILABLE_GH_CREDIT) null else ColAuditStatus.AVAILABLE_GH_CREDIT
+              },
               modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight()
+                .testTag("audit_well_unused_gh")
             )
           }
 
@@ -792,20 +834,23 @@ private fun AuditStatMiniCard(
   value: String,
   sub: String,
   accent: Color,
-  modifier: Modifier = Modifier
+  modifier: Modifier = Modifier,
+  isSelected: Boolean = false,
+  onClick: (() -> Unit)? = null
 ) {
   val neu = com.example.ui.theme.LocalNeumorphicColors.current
   Box(
     modifier = modifier
       .neumorphicInset(
         shape = com.example.ui.theme.IosSharpButtonShape,
-        depth = 2.5.dp,
+        depth = if (isSelected) 3.dp else 2.5.dp,
         blurRadius = 5.dp,
         accentTint = accent,
-        accentTintAlpha = 0.06f,
-        borderColor = accent.copy(alpha = 0.25f),
+        accentTintAlpha = if (isSelected) 0.16f else 0.06f,
+        borderColor = accent.copy(alpha = if (isSelected) 0.65f else 0.25f),
         neu = neu
       )
+      .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
   ) {
     Column(
       modifier = Modifier
@@ -870,16 +915,18 @@ private fun ColGhAuditSquircleCard(
     ColAuditStatus.AVAILABLE_GH_CREDIT -> Triple(greenContrast, "UNCLAIMED GH CREDIT", Icons.Default.EventAvailable)
   }
 
+  val auditCardShape = RoundedCornerShape(22.dp)
+  val auditWellShape = RoundedCornerShape(16.dp)
   Box(
     modifier = Modifier
       .fillMaxWidth()
       .neumorphicExtruded(
-        shape = IosSharpCardShape,
-        elevation = 5.dp,
-        blurRadius = 10.dp,
+        shape = auditCardShape,
+        elevation = 5.5.dp,
+        blurRadius = 11.dp,
         accentTint = statusAccent,
         accentTintAlpha = 0.03f,
-        borderAlpha = 0.30f,
+        borderAlpha = 0.32f,
         neu = neu
       )
   ) {
@@ -887,7 +934,7 @@ private fun ColGhAuditSquircleCard(
       modifier = Modifier.padding(16.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-      // Top Status Header Row
+      // Top Status Header Row (Soft-Tinted Pill + Flush-Right Fiscal Year / Countdown)
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -896,18 +943,12 @@ private fun ColGhAuditSquircleCard(
         Box(
           modifier = Modifier
             .weight(1f, fill = false)
-            .neumorphicInset(
-              shape = IosSharpBadgeShape,
-              depth = 2.dp,
-              blurRadius = 4.dp,
-              accentTint = statusAccent,
-              accentTintAlpha = 0.12f,
-              borderColor = statusAccent.copy(alpha = 0.40f),
-              neu = neu
-            )
+            .clip(RoundedCornerShape(9.dp))
+            .background(statusAccent.copy(alpha = if (neu.isDark) 0.18f else 0.12f))
+            .border(0.75.dp, statusAccent.copy(alpha = 0.30f), RoundedCornerShape(9.dp))
         ) {
           Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.5.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
           ) {
@@ -915,14 +956,14 @@ private fun ColGhAuditSquircleCard(
               imageVector = statusIcon,
               contentDescription = null,
               tint = statusAccent,
-              modifier = Modifier.size(14.dp)
+              modifier = Modifier.size(13.dp)
             )
             Text(
               text = statusShortTitle,
               fontFamily = JetBrainsMonoFontFamily,
               color = statusAccent,
-              fontSize = 10.5.sp,
-              lineHeight = 13.sp,
+              fontSize = 10.sp,
+              lineHeight = 12.5.sp,
               fontWeight = FontWeight.ExtraBold,
               maxLines = 1,
               softWrap = false,
@@ -949,20 +990,14 @@ private fun ColGhAuditSquircleCard(
           ) {
             Box(
               modifier = Modifier
-                .neumorphicInset(
-                  shape = IosSharpBadgeShape,
-                  depth = 2.dp,
-                  blurRadius = 4.dp,
-                  accentTint = countdownColor,
-                  accentTintAlpha = 0.12f,
-                  borderColor = countdownColor.copy(alpha = 0.35f),
-                  neu = neu
-                )
+                .clip(RoundedCornerShape(8.dp))
+                .background(countdownColor.copy(alpha = if (neu.isDark) 0.18f else 0.12f))
+                .border(0.75.dp, countdownColor.copy(alpha = 0.30f), RoundedCornerShape(8.dp))
             ) {
               Text(
                 text = countdownLabel,
                 fontFamily = JetBrainsMonoFontFamily,
-                fontSize = 10.sp,
+                fontSize = 9.5.sp,
                 fontWeight = FontWeight.ExtraBold,
                 color = countdownColor,
                 maxLines = 1,
@@ -1017,7 +1052,7 @@ private fun ColGhAuditSquircleCard(
           modifier = Modifier
             .fillMaxWidth()
             .neumorphicInset(
-              shape = IosSharpWellShape,
+              shape = auditWellShape,
               depth = 2.5.dp,
               blurRadius = 5.dp,
               accentTint = statusAccent,
@@ -1194,7 +1229,7 @@ private fun ColGhAuditSquircleCard(
           modifier = Modifier
             .fillMaxWidth()
             .neumorphicInset(
-              shape = IosSharpWellShape,
+              shape = auditWellShape,
               depth = 2.5.dp,
               blurRadius = 5.dp,
               accentTint = statusAccent,

@@ -6,9 +6,22 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -70,9 +83,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -93,6 +113,7 @@ import com.example.ui.AiAdvisorChatTabScreen
 import com.example.ui.AiChatViewModel
 import com.example.ui.AddLeaveRecordDialog
 import com.example.ui.AuthScreen
+import com.example.ui.BreathingTelemetryDot
 import com.example.ui.ColGhAuditTabScreen
 import com.example.ui.IosAmbientGlassBackdrop
 import com.example.ui.IosCalendarTabScreen
@@ -103,8 +124,10 @@ import com.example.ui.OptimizerTabScreen
 import com.example.ui.OverviewTabScreen
 import com.example.ui.neumorphicExtruded
 import com.example.ui.neumorphicInset
+import com.example.ui.neumorphicPressScale
 import com.example.ui.signOutUser
 import com.example.ui.theme.AppThemeController
+import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.AppThemeMode
 import com.example.ui.theme.EmeraldOptimal
 import com.example.ui.theme.IosSharpBadgeShape
@@ -220,8 +243,22 @@ fun MainFeatureHost(
   val clearedLapsedColKeys by viewModel.clearedLapsedColKeys.collectAsStateWithLifecycle()
   val isClearingExpiredGh by viewModel.isClearingExpiredGh.collectAsStateWithLifecycle()
   val expiredGhUndoBackup by viewModel.expiredGhUndoBackup.collectAsStateWithLifecycle()
+  val appliedBridgeUndoBackup by viewModel.appliedBridgeUndoBackup.collectAsStateWithLifecycle()
   val pendingWorkflowRecordId by viewModel.pendingWorkflowRecordId.collectAsStateWithLifecycle()
   val snackbarHostState = remember { SnackbarHostState() }
+
+  var availableGitHubUpdate by remember {
+    mutableStateOf<com.example.domain.GitHubUpdateCheckResult?>(null)
+  }
+  var showGitHubUpdateDialog by remember { mutableStateOf(false) }
+
+  // Silent once-per-day background GitHub Release check (shows subtle badge on Settings gear when newer APK exists)
+  LaunchedEffect(Unit) {
+    val found = com.example.domain.GitHubAppUpdaterService.checkForUpdateSilently(context)
+    if (found != null) {
+      availableGitHubUpdate = found
+    }
+  }
 
   LaunchedEffect(expiredGhUndoBackup?.eventId) {
     val backup = expiredGhUndoBackup ?: return@LaunchedEffect
@@ -237,15 +274,70 @@ fun MainFeatureHost(
       SnackbarResult.Dismissed -> viewModel.dismissExpiredGhUndoBackup(backup.eventId)
     }
   }
+
+  LaunchedEffect(appliedBridgeUndoBackup?.eventId) {
+    val backup = appliedBridgeUndoBackup ?: return@LaunchedEffect
+    snackbarHostState.currentSnackbarData?.dismiss()
+    val result = snackbarHostState.showSnackbar(
+      message = backup.snackbarMessage,
+      actionLabel = "Undo",
+      withDismissAction = true,
+      duration = SnackbarDuration.Long
+    )
+    when (result) {
+      SnackbarResult.ActionPerformed -> viewModel.undoAppliedBridge()
+      SnackbarResult.Dismissed -> viewModel.dismissAppliedBridgeUndo(backup.eventId)
+    }
+  }
+
+  // Always-visible floating Undo Snackbar when a Ledger record is deleted (reachable even when scrolled deep down)
+  LaunchedEffect(lastDeletedRecord?.id) {
+    val deleted = lastDeletedRecord ?: return@LaunchedEffect
+    snackbarHostState.currentSnackbarData?.dismiss()
+    val friendlyDate = com.example.ui.ClinicalDateFormatter.formatFriendlyDate(deleted.dateIso)
+    val result = snackbarHostState.showSnackbar(
+      message = "Deleted ${deleted.leaveType} ($friendlyDate)",
+      actionLabel = "Undo",
+      withDismissAction = true,
+      duration = SnackbarDuration.Long
+    )
+    when (result) {
+      SnackbarResult.ActionPerformed -> viewModel.undoLastDeletedLeave()
+      SnackbarResult.Dismissed -> viewModel.dismissUndoDelete()
+    }
+  }
+
+  val haptics = LocalHapticFeedback.current
   val protectLoggedDutyShifts by viewModel.protectLoggedDutyShifts.collectAsStateWithLifecycle()
   var currentTab by rememberSaveable { mutableIntStateOf(0) }
+  var scrollToTopCounter by remember { mutableIntStateOf(0) }
+  var scrollToTopTargetTab by remember { mutableIntStateOf(-1) }
   var calendarInitialSubMode by rememberSaveable { mutableIntStateOf(0) }
   var showAddDialog by rememberSaveable { mutableStateOf(false) }
+  var addDialogPrefilledDateIso by rememberSaveable { mutableStateOf<String?>(null) }
   var showPdfExportDialog by rememberSaveable { mutableStateOf(false) }
   var showNotificationCenterDialog by rememberSaveable { mutableStateOf(false) }
   var showBiometricSettingsDialog by rememberSaveable { mutableStateOf(false) }
   var showEnterpriseSettingsDialog by rememberSaveable { mutableStateOf(false) }
   var profileRefreshTick by rememberSaveable { mutableIntStateOf(0) }
+
+  // Scroll-aware FAB expansion: collapses to compact '+' while scrolling down so Ledger action buttons are never covered
+  var isFabExtended by remember { mutableStateOf(true) }
+  LaunchedEffect(currentTab, showEnterpriseSettingsDialog) {
+    isFabExtended = true
+  }
+  val fabNestedScrollConnection = remember {
+    object : NestedScrollConnection {
+      override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+        if (available.y < -10f) {
+          isFabExtended = false
+        } else if (available.y > 10f) {
+          isFabExtended = true
+        }
+        return Offset.Zero
+      }
+    }
+  }
 
   var isVaultLocked by rememberSaveable {
     mutableStateOf(
@@ -356,11 +448,19 @@ fun MainFeatureHost(
         currentTab = currentTab,
         isSettingsOpen = showEnterpriseSettingsDialog,
         profileRefreshTick = profileRefreshTick,
+        hasAvailableAppUpdate = availableGitHubUpdate != null,
         userEmail = userEmail,
         onOpenBiometricLock = { showBiometricSettingsDialog = true },
         onOpenNotifications = { showNotificationCenterDialog = true },
         onOpenPdfExport = { showPdfExportDialog = true },
-        onOpenSettings = { showEnterpriseSettingsDialog = !showEnterpriseSettingsDialog },
+        onOpenSettings = {
+          if (availableGitHubUpdate != null && !showEnterpriseSettingsDialog) {
+            showGitHubUpdateDialog = true
+          } else {
+            showEnterpriseSettingsDialog = !showEnterpriseSettingsDialog
+          }
+        },
+        onOpenSettingsDirect = { showEnterpriseSettingsDialog = !showEnterpriseSettingsDialog },
         onSignOut = {
           onBiometricSessionSignOut()
           signOutUser(
@@ -373,11 +473,27 @@ fun MainFeatureHost(
       )
     },
     bottomBar = {
+      val successState = uiState as? LeaveUiState.Success
+      val selectedYearLedgerCount = successState?.allRecords?.count { it.year == successState.selectedYear } ?: 0
+      val colAlertCount = successState?.colGhAuditYear?.let { it.unaccountedColCount + it.doubleClaimedCount } ?: 0
+      val unusedGhCount = successState?.colGhAuditYear?.availableUnusedGhCount ?: 0
+      val urgentHomeAlerts = expiryWatchdogSummary?.totalUrgentAlerts ?: 0
       IosSquircleBottomTabBar(
         selectedTab = if (showEnterpriseSettingsDialog) -1 else currentTab,
-        onSelectTab = {
-          showEnterpriseSettingsDialog = false
-          currentTab = it
+        ledgerCount = selectedYearLedgerCount,
+        colAlertCount = colAlertCount,
+        unusedGhCount = unusedGhCount,
+        urgentAlertCount = urgentHomeAlerts,
+        onSelectTab = { tappedTab ->
+          haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+          if (!showEnterpriseSettingsDialog && tappedTab == currentTab) {
+            scrollToTopTargetTab = tappedTab
+            scrollToTopCounter++
+            isFabExtended = true
+          } else {
+            showEnterpriseSettingsDialog = false
+            currentTab = tappedTab
+          }
         }
       )
     },
@@ -385,26 +501,46 @@ fun MainFeatureHost(
       if (currentTab !in listOf(3, 5) && !showEnterpriseSettingsDialog) {
         val neu = LocalNeumorphicColors.current
         val actions = LocalFunctionalActionColors.current
+        val fabInteraction = remember { MutableInteractionSource() }
+        val fabPressed by fabInteraction.collectIsPressedAsState()
+        val fabElevation by animateDpAsState(
+          targetValue = if (fabPressed) 1.6.dp else 5.5.dp,
+          animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+          label = "fab_elev"
+        )
+        val fabBlur by animateDpAsState(
+          targetValue = if (fabPressed) 3.8.dp else 11.dp,
+          animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+          label = "fab_blur"
+        )
         Box(
           modifier = Modifier
+            .neumorphicPressScale(fabInteraction, pressedScale = 0.962f)
             .neumorphicExtruded(
-              shape = IosSharpButtonShape,
-              elevation = 5.5.dp,
-              blurRadius = 11.dp,
+              shape = if (isFabExtended) IosSharpButtonShape else CircleShape,
+              elevation = fabElevation,
+              blurRadius = fabBlur,
               accentTint = actions.createPrimary,
               accentTintAlpha = 0.08f,
               showBorder = true,
-              borderAlpha = 0.48f,
+              borderAlpha = if (fabPressed) 0.30f else 0.48f,
               neu = neu
             )
-            .clickable { showAddDialog = true }
+            .clickable(
+              interactionSource = fabInteraction,
+              indication = null
+            ) {
+              haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+              addDialogPrefilledDateIso = null
+              showAddDialog = true
+            }
             .padding(4.dp)
             .testTag("fab_add_leave")
         ) {
           Row(
             modifier = Modifier
               .neumorphicExtruded(
-                shape = IosSharpBadgeShape,
+                shape = if (isFabExtended) IosSharpBadgeShape else CircleShape,
                 elevation = 2.5.dp,
                 blurRadius = 5.dp,
                 surfaceColor = actions.createPrimary,
@@ -412,14 +548,16 @@ fun MainFeatureHost(
                 borderAlpha = 0.55f,
                 neu = neu
               )
-              .padding(horizontal = 13.dp, vertical = 9.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(7.dp)
+              .padding(
+                horizontal = if (isFabExtended) 13.dp else 10.dp,
+                vertical = if (isFabExtended) 9.dp else 10.dp
+              ),
+            verticalAlignment = Alignment.CenterVertically
           ) {
             Box(
               modifier = Modifier
-                .size(20.dp)
-                .clip(IosSharpMicroShape)
+                .size(22.dp)
+                .clip(if (isFabExtended) IosSharpMicroShape else CircleShape)
                 .background(Color.White.copy(alpha = 0.22f)),
               contentAlignment = Alignment.Center
             ) {
@@ -427,19 +565,28 @@ fun MainFeatureHost(
                 imageVector = Icons.Default.Add,
                 contentDescription = "Log Leave",
                 tint = Color.White,
-                modifier = Modifier.size(14.dp)
+                modifier = Modifier.size(15.dp)
               )
             }
-            Text(
-              text = "Log Leave",
-              color = Color.White,
-              fontWeight = FontWeight.ExtraBold,
-              letterSpacing = (-0.2).sp,
-              fontSize = 12.5.sp,
-              lineHeight = 15.sp,
-              maxLines = 1,
-              softWrap = false
-            )
+            AnimatedVisibility(
+              visible = isFabExtended,
+              enter = fadeIn() + expandHorizontally(),
+              exit = fadeOut() + shrinkHorizontally()
+            ) {
+              Row(verticalAlignment = Alignment.CenterVertically) {
+                Spacer(modifier = Modifier.width(7.dp))
+                Text(
+                  text = "Log Leave",
+                  color = Color.White,
+                  fontWeight = FontWeight.ExtraBold,
+                  letterSpacing = (-0.2).sp,
+                  fontSize = 12.5.sp,
+                  lineHeight = 15.sp,
+                  maxLines = 1,
+                  softWrap = false
+                )
+              }
+            }
           }
         }
       }
@@ -449,6 +596,7 @@ fun MainFeatureHost(
       modifier = Modifier
         .fillMaxSize()
         .padding(innerPadding)
+        .nestedScroll(fabNestedScrollConnection)
     ) {
       Column(
         modifier = Modifier.fillMaxSize()
@@ -555,12 +703,20 @@ fun MainFeatureHost(
                 showEnterpriseSettingsDialog = false
               }
             )
-          } else when (currentTab) {
+          } else Crossfade(
+            targetState = currentTab,
+            animationSpec = tween(durationMillis = 160),
+            label = "main_tab_crossfade"
+          ) { activeTab ->
+            when (activeTab) {
             0 -> OverviewTabScreen(
               state = state,
               onSelectYear = { viewModel.selectYear(it) },
               onNavigateToTab = { currentTab = it },
-              onOpenAddDialog = { showAddDialog = true },
+              onOpenAddDialog = {
+                addDialogPrefilledDateIso = null
+                showAddDialog = true
+              },
               onApplyBridge = { viewModel.applySmartBridgeToLedger(it) },
               onOpenPdfExportModal = { showPdfExportDialog = true },
               onQuickLogLeave = { type, date, notes ->
@@ -608,20 +764,27 @@ fun MainFeatureHost(
                 viewModel.restoreArchivedLapsedCols()
               },
               isClearingLapsedCols = isClearingExpiredGh,
-              dutyShifts = dutyShifts
+              dutyShifts = dutyShifts,
+              scrollToTopTrigger = if (scrollToTopTargetTab == 0) scrollToTopCounter else 0
             )
             1 -> LedgerTabScreen(
               state = state,
               onSelectYear = { viewModel.selectYear(it) },
               onSelectCategory = { viewModel.selectCategory(it) },
               onDeleteRecord = { viewModel.deleteLeave(it) },
-              onOpenAddDialog = { showAddDialog = true },
+              onOpenAddDialog = {
+                addDialogPrefilledDateIso = null
+                showAddDialog = true
+              },
               onImportCsvRows = { rows ->
                 viewModel.importCsvRowsToLedger(rows, state.allRecords)
               },
               onShowStatusBanner = { msg -> viewModel.showBannerMessage(msg) },
-              lastDeletedRecord = lastDeletedRecord,
-              onDeleteWithUndo = { rec -> viewModel.deleteLeaveWithUndo(rec) },
+              lastDeletedRecord = null,
+              onDeleteWithUndo = { rec ->
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                viewModel.deleteLeaveWithUndo(rec)
+              },
               onUndoDelete = { viewModel.undoLastDeletedLeave() },
               onDismissUndo = { viewModel.dismissUndoDelete() },
               onUpdateRecord = { updated -> viewModel.updateExistingLeaveRecord(updated) },
@@ -641,7 +804,8 @@ fun MainFeatureHost(
               onConsumePendingWorkflowRecord = { viewModel.consumePendingWorkflowRecord() },
               onSaveWorkflow = { meta, feedback -> viewModel.saveLeaveWorkflow(meta, feedback) },
               onAttachSlipUri = { recId, uri -> viewModel.attachSanctionSlipPhoto(recId, uri) },
-              onRemoveSlip = { recId -> viewModel.removeSanctionSlipPhoto(recId) }
+              onRemoveSlip = { recId -> viewModel.removeSanctionSlipPhoto(recId) },
+              scrollToTopTrigger = if (scrollToTopTargetTab == 1) scrollToTopCounter else 0
             )
             2 -> ColGhAuditTabScreen(
               state = state,
@@ -681,7 +845,8 @@ fun MainFeatureHost(
               onRestoreArchivedLapsedCols = {
                 viewModel.restoreArchivedLapsedCols()
               },
-              isClearingLapsedCols = isClearingExpiredGh
+              isClearingLapsedCols = isClearingExpiredGh,
+              scrollToTopTrigger = if (scrollToTopTargetTab == 2) scrollToTopCounter else 0
             )
             3 -> OptimizerTabScreen(
               state = state,
@@ -742,7 +907,8 @@ fun MainFeatureHost(
                   state = state,
                   focusGoal = focusGoal
                 )
-              }
+              },
+              scrollToTopTrigger = if (scrollToTopTargetTab == 3) scrollToTopCounter else 0
             )
             4 -> IosCalendarTabScreen(
               state = state,
@@ -755,7 +921,10 @@ fun MainFeatureHost(
                   notes = notes
                 )
               },
-              onOpenFullAddDialog = { showAddDialog = true },
+              onOpenFullAddDialog = { prefilledIso ->
+                addDialogPrefilledDateIso = prefilledIso
+                showAddDialog = true
+              },
               onCommitDraftLeaves = { draft -> viewModel.commitBuilderDraftToLedger(draft) },
               holidaySyncStatus = holidaySyncStatus,
               onTriggerHolidaySync = { customUrl -> viewModel.triggerHolidaySync(customUrl) },
@@ -775,20 +944,26 @@ fun MainFeatureHost(
                 viewModel.addRecurringMonthlyDutyShifts(year, month, dow, shiftType, note)
               },
               onDeleteDutyShift = { shiftId -> viewModel.deleteDutyShift(shiftId) },
-              onClaimGhCol = { candidate -> viewModel.claimGhColFromDutyShift(candidate) }
+              onClaimGhCol = { candidate -> viewModel.claimGhColFromDutyShift(candidate) },
+              scrollToTopTrigger = if (scrollToTopTargetTab == 4) scrollToTopCounter else 0
             )
             5 -> AiAdvisorChatTabScreen(
               leaveState = state,
               chatViewModel = aiChatViewModel
             )
+            }
           }
 
           if (showAddDialog) {
             AddLeaveRecordDialog(
               initialYear = state.selectedYear,
+              initialDateIso = addDialogPrefilledDateIso,
               unusedGhRecords = state.colGhAuditYear.unusedGhRecords,
               existingRecords = state.allRecords,
-              onDismiss = { showAddDialog = false },
+              onDismiss = {
+                showAddDialog = false
+                addDialogPrefilledDateIso = null
+              },
               onConfirm = { type, startDate, endDate, paired, notes, status, isHalf ->
                 viewModel.addLeaveEntrySpell(
                   leaveType = type,
@@ -800,6 +975,7 @@ fun MainFeatureHost(
                   isHalfDay = isHalf
                 )
                 showAddDialog = false
+                addDialogPrefilledDateIso = null
               },
               onConfirmWorkingDaysOnly = { type, workingDates, paired, notes, isHalf ->
                 viewModel.addWorkingDaysOnlyLeaveBatch(
@@ -810,6 +986,7 @@ fun MainFeatureHost(
                   isHalfDay = isHalf
                 )
                 showAddDialog = false
+                addDialogPrefilledDateIso = null
               }
             )
           }
@@ -843,9 +1020,78 @@ fun MainFeatureHost(
               onShowStatusBanner = { msg -> viewModel.showBannerMessage(msg) }
             )
           }
+          if (showGitHubUpdateDialog) {
+            availableGitHubUpdate?.let { updateInfo ->
+              com.example.ui.GitHubReleaseNotesUpdateDialog(
+                update = updateInfo,
+                onDownloadNow = {
+                  val targetUrl = updateInfo.directApkDownloadUrl.ifBlank { updateInfo.releasePageUrl }
+                  if (targetUrl.isNotBlank()) {
+                    val downloadedApk = com.example.domain.GitHubAppUpdaterService.markUpdateDownloadedAndOpenUrl(
+                      context = context,
+                      apkOrReleaseUrl = targetUrl,
+                      syncedVersionId = updateInfo.latestCommitShaShort,
+                      versionLabel = updateInfo.remoteVersionLabel
+                    )
+                    viewModel.showBannerMessage(
+                      if (downloadedApk) {
+                        "Downloading APK (${updateInfo.remoteVersionLabel}) from GitHub Releases..."
+                      } else {
+                        "Opened GitHub Release (${updateInfo.remoteVersionLabel})"
+                      }
+                    )
+                  }
+                  showGitHubUpdateDialog = false
+                  availableGitHubUpdate = null
+                },
+                onDismissLater = {
+                  com.example.domain.GitHubAppUpdaterService.dismissSilentUpdateNotice(
+                    context = context,
+                    remoteVersionLabel = updateInfo.remoteVersionLabel
+                  )
+                  showGitHubUpdateDialog = false
+                  availableGitHubUpdate = null
+                  showEnterpriseSettingsDialog = true
+                }
+              )
+            }
+          }
         }
       }
       }
+
+      // Soft Clay Scroll-Horizon Vignettes (14.dp top & bottom dissolves so scrolling cards never hard-clip)
+      val horizonClay = LocalNeumorphicColors.current.baseBg
+      Box(
+        modifier = Modifier
+          .align(Alignment.TopCenter)
+          .fillMaxWidth()
+          .height(14.dp)
+          .background(
+            Brush.verticalGradient(
+              colors = listOf(
+                horizonClay.copy(alpha = 0.94f),
+                horizonClay.copy(alpha = 0.36f),
+                Color.Transparent
+              )
+            )
+          )
+      )
+      Box(
+        modifier = Modifier
+          .align(Alignment.BottomCenter)
+          .fillMaxWidth()
+          .height(14.dp)
+          .background(
+            Brush.verticalGradient(
+              colors = listOf(
+                Color.Transparent,
+                horizonClay.copy(alpha = 0.36f),
+                horizonClay.copy(alpha = 0.94f)
+              )
+            )
+          )
+      )
     }
   }
 }
@@ -855,20 +1101,26 @@ private fun IosExecutiveTopBar(
   currentTab: Int,
   isSettingsOpen: Boolean = false,
   profileRefreshTick: Int = 0,
+  hasAvailableAppUpdate: Boolean = false,
   userEmail: String,
   onOpenBiometricLock: () -> Unit,
   onOpenNotifications: () -> Unit,
   onOpenPdfExport: () -> Unit,
   onOpenSettings: () -> Unit,
+  onOpenSettingsDirect: () -> Unit = onOpenSettings,
   onSignOut: () -> Unit
 ) {
   val context = LocalContext.current
   val activeThemeMode = LocalAppThemeMode.current
   val officerHeaderSubtitle = remember(profileRefreshTick) {
-    val collegeShort = com.example.ui.HodProfileSettingsStore.getCollege(context)
+    val collegeRaw = com.example.ui.HodProfileSettingsStore.getCollege(context)
       .substringBefore(",")
-      .uppercase()
-    if (collegeShort.length > 18) collegeShort.take(18) + "…" else collegeShort
+      .trim()
+    when {
+      collegeRaw.contains("Erode Medical", ignoreCase = true) -> "GEMC&H • SYNCED"
+      collegeRaw.length > 16 -> "${collegeRaw.take(15).uppercase()}… • SYNCED"
+      else -> "${collegeRaw.uppercase()} • SYNCED"
+    }
   }
   val title = if (isSettingsOpen) {
     "Settings & Sync"
@@ -882,8 +1134,7 @@ private fun IosExecutiveTopBar(
   }
 
   val neu = LocalNeumorphicColors.current
-  val actions = LocalFunctionalActionColors.current
-  val stadiumPillShape = RoundedCornerShape(50)
+  val haptics = LocalHapticFeedback.current
 
   Column(
     modifier = Modifier
@@ -891,7 +1142,7 @@ private fun IosExecutiveTopBar(
       .background(neu.baseBg)
       .statusBarsPadding()
   ) {
-    // Authentic ui-neumorphism Executive Header Row (Circular 3D Emblem Orb + Title + Stadium Status Pills + Circular Theme/Settings Orbs)
+    // Spacious, zero-truncation ui-neumorphism Executive Header Row
     Row(
       modifier = Modifier
         .fillMaxWidth()
@@ -899,29 +1150,43 @@ private fun IosExecutiveTopBar(
       horizontalArrangement = Arrangement.SpaceBetween,
       verticalAlignment = Alignment.CenterVertically
     ) {
-      // Left: Circular 3D Extruded Emblem Orb + Title & Green LED Monospace Status
+      // Left: Compact 3D Extruded Emblem Orb + Full Unclipped Title & Living Breathing LED Sync Subtitle
       Row(
         modifier = Modifier.weight(1f),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
       ) {
+        val emblemInteraction = remember { MutableInteractionSource() }
+        val emblemPressed by emblemInteraction.collectIsPressedAsState()
+        val emblemElev by animateDpAsState(
+          targetValue = if (emblemPressed) 1.3.dp else 4.dp,
+          animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+          label = "top_emblem_elev"
+        )
         Box(
           modifier = Modifier
-            .size(44.dp)
+            .size(40.dp)
+            .neumorphicPressScale(emblemInteraction, pressedScale = 0.94f)
             .neumorphicExtruded(
               shape = CircleShape,
-              elevation = 4.5.dp,
-              blurRadius = 9.dp,
+              elevation = emblemElev,
+              blurRadius = if (emblemPressed) 3.dp else 8.dp,
               neu = neu
             )
-            .clickable { onOpenBiometricLock() },
+            .clickable(
+              interactionSource = emblemInteraction,
+              indication = null
+            ) {
+              haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+              onOpenBiometricLock()
+            },
           contentAlignment = Alignment.Center
         ) {
           Icon(
             imageVector = Icons.Default.LocalHospital,
             contentDescription = "TN MedLeave Pro Emblem",
             tint = neu.primaryAccent,
-            modifier = Modifier.size(20.dp)
+            modifier = Modifier.size(19.dp)
           )
         }
 
@@ -929,8 +1194,8 @@ private fun IosExecutiveTopBar(
           Text(
             text = title,
             style = MaterialTheme.typography.headlineMedium,
-            fontSize = 17.sp,
-            lineHeight = 20.sp,
+            fontSize = 17.5.sp,
+            lineHeight = 21.sp,
             letterSpacing = (-0.4).sp,
             fontWeight = FontWeight.ExtraBold,
             color = neu.textPrimary,
@@ -938,16 +1203,14 @@ private fun IosExecutiveTopBar(
             softWrap = false,
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
           )
-          Spacer(modifier = Modifier.height(2.dp))
+          Spacer(modifier = Modifier.height(1.dp))
           Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
+            horizontalArrangement = Arrangement.spacedBy(3.dp)
           ) {
-            Box(
-              modifier = Modifier
-                .size(6.dp)
-                .clip(CircleShape)
-                .background(EmeraldOptimal)
+            BreathingTelemetryDot(
+              color = EmeraldOptimal,
+              dotSize = 6.dp
             )
             Text(
               text = "IFHRMS • $officerHeaderSubtitle",
@@ -955,7 +1218,7 @@ private fun IosExecutiveTopBar(
               color = neu.textSecondary,
               fontSize = 9.sp,
               lineHeight = 11.sp,
-              letterSpacing = 0.4.sp,
+              letterSpacing = 0.35.sp,
               fontWeight = FontWeight.ExtraBold,
               maxLines = 1,
               softWrap = false,
@@ -965,149 +1228,120 @@ private fun IosExecutiveTopBar(
         }
       }
 
-      Spacer(modifier = Modifier.width(6.dp))
+      Spacer(modifier = Modifier.width(8.dp))
 
-      // Right: Extruded 3D Stadium Pills (PDF + SYNCED) + Circular Extruded 3D Orbs (Theme + Settings)
+      // Right: 4 Uniform 36dp Circular 3D Orbs with physical press-depression physics
       Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(7.dp)
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
       ) {
-        // 1. Extruded 3D Stadium Pill: PDF Report
-        Box(
-          modifier = Modifier
-            .height(30.dp)
-            .neumorphicExtruded(
-              shape = stadiumPillShape,
-              elevation = 3.5.dp,
-              blurRadius = 7.dp,
-              neu = neu
-            )
-            .clickable { onOpenPdfExport() }
-            .testTag("top_bar_pdf_export_button"),
-          contentAlignment = Alignment.Center
-        ) {
-          Row(
-            modifier = Modifier.padding(horizontal = 9.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-          ) {
-            Icon(
-              imageVector = Icons.Default.PictureAsPdf,
-              contentDescription = "Export Official PDF Report",
-              tint = neu.primaryAccent,
-              modifier = Modifier.size(13.dp)
-            )
-            Text(
-              text = "PDF",
-              fontFamily = com.example.ui.theme.JetBrainsMonoFontFamily,
-              color = neu.primaryAccent,
-              fontWeight = FontWeight.ExtraBold,
-              fontSize = 9.5.sp,
-              letterSpacing = 0.3.sp,
-              maxLines = 1,
-              softWrap = false
-            )
-          }
-        }
+        // 1. PDF Export Orb
+        TopBarTactileOrb(
+          icon = Icons.Default.PictureAsPdf,
+          contentDescription = "Export Official PDF Report",
+          tint = neu.primaryAccent,
+          onClick = {
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onOpenPdfExport()
+          },
+          modifier = Modifier.testTag("top_bar_pdf_export_button")
+        )
 
-        // 2. Extruded 3D Stadium Pill: SYNCED / Alerts
-        Box(
-          modifier = Modifier
-            .height(30.dp)
-            .neumorphicExtruded(
-              shape = stadiumPillShape,
-              elevation = 3.5.dp,
-              blurRadius = 7.dp,
-              neu = neu
-            )
-            .clickable { onOpenNotifications() }
-            .testTag("top_bar_notifications_button"),
-          contentAlignment = Alignment.Center
-        ) {
-          Row(
-            modifier = Modifier.padding(horizontal = 9.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-          ) {
-            Icon(
-              imageVector = Icons.Default.CloudDone,
-              contentDescription = "Cloud Sync & Push Alerts",
-              tint = EmeraldOptimal,
-              modifier = Modifier.size(13.dp)
-            )
-            Text(
-              text = "SYNCED",
-              fontFamily = com.example.ui.theme.JetBrainsMonoFontFamily,
-              color = EmeraldOptimal,
-              fontWeight = FontWeight.ExtraBold,
-              fontSize = 9.sp,
-              letterSpacing = 0.3.sp,
-              maxLines = 1,
-              softWrap = false
-            )
-          }
-        }
+        // 2. Cloud Sync & Push Alerts Orb
+        TopBarTactileOrb(
+          icon = Icons.Default.CloudDone,
+          contentDescription = "Cloud Sync & Push Alerts",
+          tint = EmeraldOptimal,
+          onClick = {
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onOpenNotifications()
+          },
+          modifier = Modifier.testTag("top_bar_notifications_button")
+        )
 
-        // 3. Circular Extruded 3D Theme Orb
-        Box(
-          modifier = Modifier
-            .size(36.dp)
-            .neumorphicExtruded(
-              shape = CircleShape,
-              elevation = 3.8.dp,
-              blurRadius = 7.5.dp,
-              neu = neu
-            )
-            .clickable {
-              val nextMode = when (activeThemeMode) {
-                AppThemeMode.SKY_WHITE -> AppThemeMode.WHITE_CLINICAL
-                AppThemeMode.WHITE_CLINICAL -> AppThemeMode.DARK_OBSIDIAN
-                AppThemeMode.DARK_OBSIDIAN -> AppThemeMode.SKY_WHITE
-              }
-              AppThemeController.setThemeMode(context, nextMode)
+        // 3. Theme Cycle Orb
+        TopBarTactileOrb(
+          icon = if (neu.isDark) Icons.Default.AutoAwesome else Icons.Default.DarkMode,
+          contentDescription = "Cycle Theme (${activeThemeMode.shortBadge})",
+          tint = neu.primaryAccent,
+          onClick = {
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            val nextMode = when (activeThemeMode) {
+              AppThemeMode.SKY_WHITE -> AppThemeMode.WHITE_CLINICAL
+              AppThemeMode.WHITE_CLINICAL -> AppThemeMode.DARK_OBSIDIAN
+              AppThemeMode.DARK_OBSIDIAN -> AppThemeMode.SKY_WHITE
             }
-            .testTag("top_bar_quick_theme_pill"),
-          contentAlignment = Alignment.Center
-        ) {
-          Icon(
-            imageVector = if (neu.isDark) Icons.Default.AutoAwesome else Icons.Default.DarkMode,
-            contentDescription = "Cycle Theme (${activeThemeMode.shortBadge})",
-            tint = neu.primaryAccent,
-            modifier = Modifier.size(16.dp)
-          )
-        }
+            AppThemeController.setThemeMode(context, nextMode)
+          },
+          modifier = Modifier.testTag("top_bar_quick_theme_pill")
+        )
 
-        // 4. Circular 3D Settings Gear Orb (Recessed when open, Extruded when closed)
-        Box(
-          modifier = Modifier
-            .size(36.dp)
-            .then(
-              if (isSettingsOpen) {
-                Modifier.neumorphicInset(
-                  shape = CircleShape,
-                  depth = 3.5.dp,
-                  blurRadius = 7.dp,
-                  neu = neu
-                )
-              } else {
-                Modifier.neumorphicExtruded(
-                  shape = CircleShape,
-                  elevation = 3.8.dp,
-                  blurRadius = 7.5.dp,
-                  neu = neu
-                )
+        // 4. Settings Gear Orb (with calm breathing GitHub update indicator when a newer release exists)
+        val settingsInteraction = remember { MutableInteractionSource() }
+        val settingsPressed by settingsInteraction.collectIsPressedAsState()
+        val settingsElev by animateDpAsState(
+          targetValue = if (settingsPressed) 1.2.dp else 3.5.dp,
+          animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+          label = "top_settings_elev"
+        )
+        Box(modifier = Modifier.size(36.dp)) {
+          Box(
+            modifier = Modifier
+              .fillMaxSize()
+              .neumorphicPressScale(settingsInteraction, pressedScale = 0.93f)
+              .then(
+                if (isSettingsOpen) {
+                  Modifier.neumorphicInset(
+                    shape = CircleShape,
+                    depth = 3.5.dp,
+                    blurRadius = 7.dp,
+                    neu = neu
+                  )
+                } else {
+                  Modifier.neumorphicExtruded(
+                    shape = CircleShape,
+                    elevation = settingsElev,
+                    blurRadius = if (settingsPressed) 2.8.dp else 7.dp,
+                    neu = neu
+                  )
+                }
+              )
+              .clickable(
+                interactionSource = settingsInteraction,
+                indication = null
+              ) {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                if (hasAvailableAppUpdate && !isSettingsOpen) {
+                  onOpenSettings()
+                } else {
+                  onOpenSettingsDirect()
+                }
               }
+              .testTag("top_bar_settings_button"),
+            contentAlignment = Alignment.Center
+          ) {
+            Icon(
+              imageVector = Icons.Default.Settings,
+              contentDescription = if (hasAvailableAppUpdate) {
+                "Settings — App Update Available"
+              } else {
+                "Enterprise Settings, Security & Sign Out"
+              },
+              tint = if (hasAvailableAppUpdate) EmeraldOptimal else neu.primaryAccent,
+              modifier = Modifier.size(16.dp)
             )
-            .clickable { onOpenSettings() }
-            .testTag("top_bar_settings_button"),
-          contentAlignment = Alignment.Center
-        ) {
-          Icon(
-            imageVector = Icons.Default.Settings,
-            contentDescription = "Enterprise Settings, Security & Sign Out",
-            tint = neu.primaryAccent,
-            modifier = Modifier.size(16.dp)
-          )
+          }
+
+          if (hasAvailableAppUpdate && !isSettingsOpen) {
+            BreathingTelemetryDot(
+              color = EmeraldOptimal,
+              dotSize = 7.5.dp,
+              borderColor = neu.baseBg,
+              modifier = Modifier
+                .align(Alignment.TopEnd)
+                .testTag("settings_update_badge_dot")
+            )
+          }
         }
       }
     }
@@ -1115,8 +1349,59 @@ private fun IosExecutiveTopBar(
 }
 
 @Composable
+private fun TopBarTactileOrb(
+  icon: androidx.compose.ui.graphics.vector.ImageVector,
+  contentDescription: String,
+  tint: Color,
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier
+) {
+  val neu = LocalNeumorphicColors.current
+  val interactionSource = remember { MutableInteractionSource() }
+  val isPressed by interactionSource.collectIsPressedAsState()
+  val dynamicElev by animateDpAsState(
+    targetValue = if (isPressed) 1.1.dp else 3.5.dp,
+    animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+    label = "orb_elev"
+  )
+  val dynamicBlur by animateDpAsState(
+    targetValue = if (isPressed) 2.6.dp else 7.dp,
+    animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+    label = "orb_blur"
+  )
+  Box(
+    modifier = modifier
+      .size(36.dp)
+      .neumorphicPressScale(interactionSource, pressedScale = 0.93f)
+      .neumorphicExtruded(
+        shape = CircleShape,
+        elevation = dynamicElev,
+        blurRadius = dynamicBlur,
+        neu = neu
+      )
+      .clickable(
+        interactionSource = interactionSource,
+        indication = null,
+        onClick = onClick
+      ),
+    contentAlignment = Alignment.Center
+  ) {
+    Icon(
+      imageVector = icon,
+      contentDescription = contentDescription,
+      tint = tint,
+      modifier = Modifier.size(16.dp)
+    )
+  }
+}
+
+@Composable
 private fun IosSquircleBottomTabBar(
   selectedTab: Int,
+  ledgerCount: Int = 0,
+  colAlertCount: Int = 0,
+  unusedGhCount: Int = 0,
+  urgentAlertCount: Int = 0,
   onSelectTab: (Int) -> Unit
 ) {
   val neu = LocalNeumorphicColors.current
@@ -1139,9 +1424,7 @@ private fun IosSquircleBottomTabBar(
       .padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 8.dp),
     horizontalAlignment = Alignment.CenterHorizontally
   ) {
-    // Authentic ui-neumorphism Bottom Dock:
-    // Each tab is a standalone 3D rounded-square tile — Inactive tiles are Extruded 3D raised blocks,
-    // while the Active tile is a deeply Carved 3D Inset well (matching Paper Critic Screenshots 1–4).
+    // Sculpted 3D Neumorphic Bottom Dock with Machined Press Physics, Active Micro-Lift & Accent Lip
     Row(
       modifier = Modifier.fillMaxWidth(),
       horizontalArrangement = Arrangement.spacedBy(7.dp),
@@ -1149,31 +1432,77 @@ private fun IosSquircleBottomTabBar(
     ) {
       tabs.forEach { (index, label, icon) ->
         val isSelected = selectedTab == index
-        val iconColor = if (isSelected) neu.primaryAccent else neu.textSecondary
-        val labelColor = if (isSelected) neu.primaryAccent else neu.textPrimary.copy(alpha = 0.85f)
+        val interactionSource = remember { MutableInteractionSource() }
+        val isPressed by interactionSource.collectIsPressedAsState()
+
+        val iconColor by animateColorAsState(
+          targetValue = if (isSelected) neu.primaryAccent else neu.textSecondary,
+          animationSpec = spring(),
+          label = "dock_icon_color_$index"
+        )
+        val labelColor by animateColorAsState(
+          targetValue = if (isSelected) neu.primaryAccent else neu.textPrimary.copy(alpha = 0.85f),
+          animationSpec = spring(),
+          label = "dock_label_color_$index"
+        )
+        val iconScale by animateFloatAsState(
+          targetValue = if (isSelected) 1.09f else 1.0f,
+          animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMedium),
+          label = "dock_icon_scale_$index"
+        )
+        val indicatorWidth by animateDpAsState(
+          targetValue = if (isSelected) 18.dp else 0.dp,
+          animationSpec = spring(dampingRatio = 0.72f, stiffness = 360f),
+          label = "dock_lip_w_$index"
+        )
+        val indicatorAlpha by animateFloatAsState(
+          targetValue = if (isSelected) 1f else 0f,
+          animationSpec = tween(durationMillis = 180),
+          label = "dock_lip_alpha_$index"
+        )
+        val tileElev by animateDpAsState(
+          targetValue = if (isPressed) 1.3.dp else 4.2.dp,
+          animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+          label = "dock_elev_$index"
+        )
+
+        val badgeInfo: Pair<String, Color>? = when (index) {
+          1 -> if (ledgerCount > 0) "${ledgerCount.coerceAtMost(99)}" to neu.primaryAccent else null
+          2 -> when {
+            colAlertCount > 0 -> "${colAlertCount.coerceAtMost(99)}" to Color(0xFFDC2626)
+            unusedGhCount > 0 -> "+${unusedGhCount.coerceAtMost(9)}" to EmeraldOptimal
+            else -> null
+          }
+          else -> null
+        }
 
         Box(
           modifier = Modifier
             .weight(1f)
             .height(58.dp)
+            .neumorphicPressScale(interactionSource, pressedScale = 0.955f)
             .then(
               if (isSelected) {
                 Modifier.neumorphicInset(
                   shape = tileShape,
                   depth = 4.5.dp,
                   blurRadius = 9.dp,
+                  borderColor = neu.primaryAccent.copy(alpha = 0.35f),
                   neu = neu
                 )
               } else {
                 Modifier.neumorphicExtruded(
                   shape = tileShape,
-                  elevation = 4.2.dp,
-                  blurRadius = 8.5.dp,
+                  elevation = tileElev,
+                  blurRadius = if (isPressed) 3.2.dp else 8.5.dp,
                   neu = neu
                 )
               }
             )
-            .clickable { onSelectTab(index) }
+            .clickable(
+              interactionSource = interactionSource,
+              indication = null
+            ) { onSelectTab(index) }
             .testTag("bottom_tab_$index"),
           contentAlignment = Alignment.Center
         ) {
@@ -1182,23 +1511,83 @@ private fun IosSquircleBottomTabBar(
             verticalArrangement = Arrangement.spacedBy(3.dp),
             modifier = Modifier.padding(horizontal = 2.dp, vertical = 4.dp)
           ) {
-            Icon(
-              imageVector = icon,
-              contentDescription = label,
-              tint = iconColor,
-              modifier = Modifier.size(19.dp)
-            )
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+              Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = iconColor,
+                modifier = Modifier
+                  .size(18.dp)
+                  .graphicsLayer {
+                    scaleX = iconScale
+                    scaleY = iconScale
+                  }
+              )
+              if (badgeInfo != null) {
+                val (badgeText, badgeColor) = badgeInfo
+                Box(
+                  modifier = Modifier
+                    .clip(RoundedCornerShape(5.dp))
+                    .background(badgeColor)
+                    .padding(horizontal = 3.5.dp, vertical = 1.dp)
+                    .testTag("bottom_tab_badge_$index"),
+                  contentAlignment = Alignment.Center
+                ) {
+                  Text(
+                    text = badgeText,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontFamily = JetBrainsMonoFontFamily,
+                    color = Color.White,
+                    fontSize = 8.sp,
+                    lineHeight = 9.5.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    softWrap = false
+                  )
+                }
+              }
+            }
             Text(
               text = label,
               style = MaterialTheme.typography.labelLarge,
               color = labelColor,
               fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
-              fontSize = 10.sp,
-              lineHeight = 11.5.sp,
+              fontSize = 9.5.sp,
+              lineHeight = 11.sp,
               letterSpacing = (-0.15).sp,
               maxLines = 1,
               softWrap = false,
               overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+            )
+          }
+
+          // Sleek glowing accent indicator lip nestled along the bottom rim of the active slot
+          if (indicatorAlpha > 0.02f) {
+            Box(
+              modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 3.5.dp)
+                .width(indicatorWidth)
+                .height(2.4.dp)
+                .graphicsLayer { alpha = indicatorAlpha }
+                .clip(CircleShape)
+                .background(neu.primaryAccent)
+            )
+          }
+
+          // Urgent Expiry Watchdog breathing indicator dot on Home tab
+          if (index == 0 && urgentAlertCount > 0) {
+            BreathingTelemetryDot(
+              color = Color(0xFFDC2626),
+              dotSize = 6.5.dp,
+              borderColor = neu.baseBg,
+              modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 3.dp, end = 4.dp)
+                .testTag("home_tab_alert_dot")
             )
           }
         }

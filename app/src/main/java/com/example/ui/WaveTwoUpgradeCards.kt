@@ -1,14 +1,17 @@
 package com.example.ui
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
@@ -19,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -66,7 +70,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -130,10 +136,14 @@ fun EnterpriseSubTabSwitcher(
   onSelectTab: (Int) -> Unit,
   modifier: Modifier = Modifier
 ) {
+  if (tabs.isEmpty()) return
   val neu = com.example.ui.theme.LocalNeumorphicColors.current
+  val haptics = LocalHapticFeedback.current
   val useEqualWeightDistribution = tabs.size in 1..4
   val stadiumShape = RoundedCornerShape(50)
   val softBadgeBg = if (neu.isDark) Color(0xFF213147) else Color(0xFFCED8EA)
+  val selectedSlotIdx = tabs.indexOfFirst { it.index == selectedIndex }.coerceAtLeast(0)
+  val slotGap = 6.dp
 
   Box(
     modifier = modifier
@@ -144,83 +154,204 @@ fun EnterpriseSubTabSwitcher(
         blurRadius = 8.5.dp,
         neu = neu
       )
+      .padding(horizontal = 5.dp, vertical = 5.dp)
   ) {
-    Row(
-      modifier = Modifier
-        .fillMaxWidth()
-        .then(
-          if (useEqualWeightDistribution) {
-            Modifier
-          } else {
-            Modifier.horizontalScroll(rememberScrollState())
-          }
+    if (useEqualWeightDistribution) {
+      BoxWithConstraints(
+        modifier = Modifier
+          .fillMaxWidth()
+          .height(38.dp)
+      ) {
+        val count = tabs.size
+        val totalGap = slotGap * (count - 1).coerceAtLeast(0)
+        val slotWidth = ((maxWidth - totalGap) / count).coerceAtLeast(0.dp)
+        val targetThumbOffset = (slotWidth + slotGap) * selectedSlotIdx
+        val animatedThumbOffset by animateDpAsState(
+          targetValue = targetThumbOffset,
+          animationSpec = spring(
+            dampingRatio = 0.78f,
+            stiffness = 380f
+          ),
+          label = "subtab_slider_thumb_offset"
         )
-        .padding(horizontal = 5.dp, vertical = 5.dp),
-      horizontalArrangement = Arrangement.spacedBy(6.dp),
-      verticalAlignment = Alignment.CenterVertically
-    ) {
-      tabs.forEach { tab ->
-        val isSelected = tab.index == selectedIndex
+        val activeAccent = tabs.getOrNull(selectedSlotIdx)?.accentColor ?: neu.primaryAccent
 
+        // Gliding 3D extruded stadium thumb inside the carved sub-tab trough
         Box(
           modifier = Modifier
-            .then(if (useEqualWeightDistribution) Modifier.weight(1f) else Modifier)
-            .defaultMinSize(minHeight = 38.dp)
-            .then(
-              if (isSelected) {
-                Modifier.neumorphicExtruded(
-                  shape = stadiumShape,
-                  elevation = 3.8.dp,
-                  blurRadius = 7.5.dp,
-                  surfaceColor = neu.surfaceRaised,
-                  neu = neu
-                )
-              } else {
-                Modifier.clip(stadiumShape)
-              }
+            .offset(x = animatedThumbOffset)
+            .width(slotWidth)
+            .height(38.dp)
+            .neumorphicExtruded(
+              shape = stadiumShape,
+              elevation = 3.8.dp,
+              blurRadius = 7.5.dp,
+              surfaceColor = neu.surfaceRaised,
+              accentTint = activeAccent,
+              accentTintAlpha = 0.06f,
+              borderAlpha = 0.52f,
+              neu = neu
             )
-            .clickable { onSelectTab(tab.index) }
-            .testTag("subtab_option_${tab.index}"),
-          contentAlignment = Alignment.Center
+        )
+
+        Row(
+          modifier = Modifier.fillMaxSize(),
+          horizontalArrangement = Arrangement.spacedBy(slotGap),
+          verticalAlignment = Alignment.CenterVertically
         ) {
-          Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
-          ) {
-            Text(
-              text = tab.title,
-              fontFamily = JetBrainsMonoFontFamily,
-              fontSize = 11.5.sp,
-              lineHeight = 14.sp,
-              letterSpacing = (-0.15).sp,
-              fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
-              color = if (isSelected) neu.primaryAccent else neu.textPrimary.copy(alpha = 0.78f),
-              maxLines = 1,
-              softWrap = false,
-              overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+          tabs.forEach { tab ->
+            val isSelected = tab.index == selectedIndex
+            val interactionSource = remember { MutableInteractionSource() }
+            val labelColor by animateColorAsState(
+              targetValue = if (isSelected) neu.primaryAccent else neu.textPrimary.copy(alpha = 0.78f),
+              animationSpec = spring(),
+              label = "subtab_label_${tab.index}"
             )
-            if (!tab.badge.isNullOrBlank()) {
-              Box(
-                modifier = Modifier
-                  .clip(RoundedCornerShape(8.dp))
-                  .background(
-                    if (isSelected) softBadgeBg
-                    else neu.darkShadow.copy(alpha = 0.22f)
-                  )
+            val badgeBgColor by animateColorAsState(
+              targetValue = if (isSelected) softBadgeBg else neu.darkShadow.copy(alpha = 0.22f),
+              animationSpec = spring(),
+              label = "subtab_badge_bg_${tab.index}"
+            )
+            val badgeTextColor by animateColorAsState(
+              targetValue = if (isSelected) neu.primaryAccent else neu.textSecondary,
+              animationSpec = spring(),
+              label = "subtab_badge_txt_${tab.index}"
+            )
+
+            Box(
+              modifier = Modifier
+                .weight(1f)
+                .height(38.dp)
+                .clip(stadiumShape)
+                .clickable(
+                  interactionSource = interactionSource,
+                  indication = null
+                ) {
+                  if (!isSelected) {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onSelectTab(tab.index)
+                  }
+                }
+                .testTag("subtab_option_${tab.index}"),
+              contentAlignment = Alignment.Center
+            ) {
+              Row(
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
               ) {
                 Text(
-                  text = tab.badge,
+                  text = tab.title,
                   fontFamily = JetBrainsMonoFontFamily,
-                  fontSize = 8.5.sp,
-                  lineHeight = 10.sp,
-                  letterSpacing = 0.2.sp,
-                  fontWeight = FontWeight.ExtraBold,
-                  color = if (isSelected) neu.primaryAccent else neu.textSecondary,
+                  fontSize = 11.5.sp,
+                  lineHeight = 14.sp,
+                  letterSpacing = (-0.15).sp,
+                  fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                  color = labelColor,
                   maxLines = 1,
                   softWrap = false,
-                  modifier = Modifier.padding(horizontal = 5.5.dp, vertical = 2.dp)
+                  overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                 )
+                if (!tab.badge.isNullOrBlank()) {
+                  Box(
+                    modifier = Modifier
+                      .clip(RoundedCornerShape(8.dp))
+                      .background(badgeBgColor)
+                  ) {
+                    Text(
+                      text = tab.badge,
+                      fontFamily = JetBrainsMonoFontFamily,
+                      fontSize = 8.5.sp,
+                      lineHeight = 10.sp,
+                      letterSpacing = 0.2.sp,
+                      fontWeight = FontWeight.ExtraBold,
+                      color = badgeTextColor,
+                      style = MaterialTheme.typography.labelSmall,
+                      maxLines = 1,
+                      softWrap = false,
+                      modifier = Modifier.padding(horizontal = 5.5.dp, vertical = 2.dp)
+                    )
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    } else {
+      Row(
+        modifier = Modifier
+          .fillMaxWidth()
+          .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(slotGap),
+        verticalAlignment = Alignment.CenterVertically
+      ) {
+        tabs.forEach { tab ->
+          val isSelected = tab.index == selectedIndex
+          Box(
+            modifier = Modifier
+              .defaultMinSize(minHeight = 38.dp)
+              .then(
+                if (isSelected) {
+                  Modifier.neumorphicExtruded(
+                    shape = stadiumShape,
+                    elevation = 3.8.dp,
+                    blurRadius = 7.5.dp,
+                    surfaceColor = neu.surfaceRaised,
+                    neu = neu
+                  )
+                } else {
+                  Modifier.clip(stadiumShape)
+                }
+              )
+              .clickable {
+                if (!isSelected) {
+                  haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                  onSelectTab(tab.index)
+                }
+              }
+              .testTag("subtab_option_${tab.index}"),
+            contentAlignment = Alignment.Center
+          ) {
+            Row(
+              modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+              Text(
+                text = tab.title,
+                fontFamily = JetBrainsMonoFontFamily,
+                fontSize = 11.5.sp,
+                lineHeight = 14.sp,
+                letterSpacing = (-0.15).sp,
+                fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                color = if (isSelected) neu.primaryAccent else neu.textPrimary.copy(alpha = 0.78f),
+                maxLines = 1,
+                softWrap = false,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+              )
+              if (!tab.badge.isNullOrBlank()) {
+                Box(
+                  modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(
+                      if (isSelected) softBadgeBg
+                      else neu.darkShadow.copy(alpha = 0.22f)
+                    )
+                ) {
+                  Text(
+                    text = tab.badge,
+                    fontFamily = JetBrainsMonoFontFamily,
+                    fontSize = 8.5.sp,
+                    lineHeight = 10.sp,
+                    letterSpacing = 0.2.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = if (isSelected) neu.primaryAccent else neu.textSecondary,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.padding(horizontal = 5.5.dp, vertical = 2.dp)
+                  )
+                }
               }
             }
           }
@@ -586,9 +717,14 @@ fun GlobalLedgerSearchAndFilterCard(
   onlyPairedOrRef: Boolean,
   onToggleOnlyPairedOrRef: () -> Unit,
   resultCount: Int,
-  modifier: Modifier = Modifier
+  modifier: Modifier = Modifier,
+  sortNewestFirst: Boolean = true,
+  onToggleSortOrder: (() -> Unit)? = null,
+  totalDays: Double = resultCount.toDouble(),
+  onShareFilteredSummary: (() -> Unit)? = null
 ) {
   val neu = LocalNeumorphicColors.current
+  val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
   val stadiumShape = RoundedCornerShape(50)
   Box(
     modifier = modifier
@@ -660,7 +796,7 @@ fun GlobalLedgerSearchAndFilterCard(
         )
       }
 
-      // 2. Carved 3D Stadium Scope & Quick-Filter Track (Matching Screenshot 4 bottom stadium rail)
+      // 2. Carved 3D Stadium Scope, Sort & Quick-Filter Track
       Box(
         modifier = Modifier
           .fillMaxWidth()
@@ -679,35 +815,70 @@ fun GlobalLedgerSearchAndFilterCard(
           horizontalArrangement = Arrangement.spacedBy(6.dp),
           verticalAlignment = Alignment.CenterVertically
         ) {
+          if (onToggleSortOrder != null) {
+            SearchQuickTogglePill(
+              label = if (sortNewestFirst) "Newest ↓" else "Oldest ↑",
+              isActive = !sortNewestFirst,
+              accent = neu.primaryAccent,
+              onClick = {
+                haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                onToggleSortOrder()
+              }
+            )
+          }
           SearchQuickTogglePill(
             label = if (searchAllYears) "All Years ('23–'27)" else "Selected Year",
             isActive = searchAllYears,
             accent = neu.primaryAccent,
-            onClick = onToggleSearchAllYears
+            onClick = {
+              haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+              onToggleSearchAllYears()
+            }
           )
           SearchQuickTogglePill(
             label = "½ Day (FN/AN)",
             isActive = onlyHalfDays,
             accent = neu.primaryAccent,
-            onClick = onToggleOnlyHalfDays
+            onClick = {
+              haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+              onToggleOnlyHalfDays()
+            }
           )
           SearchQuickTogglePill(
             label = "Paired GH / Ref",
             isActive = onlyPairedOrRef,
             accent = neu.primaryAccent,
-            onClick = onToggleOnlyPairedOrRef
+            onClick = {
+              haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+              onToggleOnlyPairedOrRef()
+            }
           )
           Box(
             modifier = Modifier
               .clip(stadiumShape)
+              .background(neu.primaryAccent.copy(alpha = if (neu.isDark) 0.16f else 0.10f))
               .padding(horizontal = 10.dp, vertical = 7.dp)
+              .testTag("ledger_filtered_days_badge")
           ) {
             Text(
-              text = "$resultCount MATCHES",
+              text = "$resultCount • ${formatDoubleDays(totalDays)}d",
               fontFamily = JetBrainsMonoFontFamily,
               fontSize = 10.sp,
               fontWeight = FontWeight.ExtraBold,
-              color = neu.textSecondary
+              color = neu.primaryAccent,
+              maxLines = 1,
+              softWrap = false
+            )
+          }
+          if (onShareFilteredSummary != null && resultCount > 0) {
+            SearchQuickTogglePill(
+              label = "Share List ↗",
+              isActive = false,
+              accent = EmeraldOptimal,
+              onClick = {
+                haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                onShareFilteredSummary()
+              }
             )
           }
         }

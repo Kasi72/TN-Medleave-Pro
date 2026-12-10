@@ -1,8 +1,13 @@
 package com.example.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,16 +26,21 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.ChatBubbleOutline
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.Psychology
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.CircularProgressIndicator
@@ -46,6 +56,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -53,7 +64,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -320,61 +333,62 @@ fun AiAdvisorChatTabScreen(
           }
         }
 
-        // Inline 1-Tap Quick-Prompt Chip Rail (Zero-friction executive queries right above the composer)
+        // Inline 1-Tap Quick-Prompt Scrollable Pill Rail (Full readable labels, zero squished truncation)
         val inlineQuickPrompts = listOf(
           "Best 2026 Bridges" to "Best 2026 bridges for my ${formatDoubleDays(remCl2026)} CL & $remRh2026 RH",
           "Audit COL ↔ GH" to "Audit my COL & ${auditYear.availableUnusedGhCount} unused GH Worked credits",
           "Dec→Jan Pongal" to "Analyze Jan 2027 Pongal 6-day megabridge using 2027 GH & RL calendars",
           "Draft Dean Note" to "Draft an official Dean note for availing COL against Sunday/GH Hospital Duty"
         )
+        val chipHaptics = LocalHapticFeedback.current
         Row(
           modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 4.dp, bottom = 4.dp),
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
+            .horizontalScroll(rememberScrollState())
+            .padding(top = 4.dp, bottom = 6.dp),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
           verticalAlignment = Alignment.CenterVertically
         ) {
           inlineQuickPrompts.forEachIndexed { idx, (shortChip, fullPrompt) ->
             Box(
               modifier = Modifier
-                .weight(1f)
                 .neumorphicExtruded(
-                  shape = IosSharpBadgeShape,
-                  elevation = 2.dp,
-                  blurRadius = 4.dp,
+                  shape = RoundedCornerShape(12.dp),
+                  elevation = 2.5.dp,
+                  blurRadius = 5.dp,
                   accentTint = neu.primaryAccent,
                   accentTintAlpha = 0.06f,
                   borderAlpha = 0.30f,
                   neu = neu
                 )
                 .clickable(enabled = !chatState.isGenerating) {
+                  chipHaptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                   chatViewModel.sendMessage(fullPrompt)
                 }
-                .padding(horizontal = 6.dp, vertical = 6.dp)
+                .padding(horizontal = 12.dp, vertical = 7.dp)
                 .testTag("inline_chat_prompt_$idx"),
               contentAlignment = Alignment.Center
             ) {
               Text(
                 text = shortChip,
                 fontFamily = JetBrainsMonoFontFamily,
-                fontSize = 9.sp,
+                fontSize = 10.5.sp,
                 fontWeight = FontWeight.ExtraBold,
                 color = neu.primaryAccent,
                 maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis
+                softWrap = false
               )
             }
           }
         }
 
-        // Neumorphic Message Composer Input Bar
+        // Neumorphic Message Composer Input Bar (Flush cleanly above Scaffold bottom dock — zero dead void)
         Box(
           modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 4.dp, bottom = 96.dp)
+            .padding(top = 2.dp, bottom = 10.dp)
             .neumorphicExtruded(
-              shape = IosSharpCardShape,
+              shape = RoundedCornerShape(20.dp),
               elevation = 4.5.dp,
               blurRadius = 9.dp,
               accentTint = neu.primaryAccent,
@@ -739,7 +753,18 @@ private fun RuleReferenceCard(
 
 @Composable
 private fun ChatBubbleRow(message: ChatMessageItem) {
+  val context = LocalContext.current
+  val haptics = LocalHapticFeedback.current
   val neu = LocalNeumorphicColors.current
+  var copiedRecently by remember(message.id) { mutableStateOf(false) }
+
+  LaunchedEffect(copiedRecently) {
+    if (copiedRecently) {
+      kotlinx.coroutines.delay(2000L)
+      copiedRecently = false
+    }
+  }
+
   val alignment = if (message.isUser) Alignment.CenterEnd else Alignment.CenterStart
   val bubbleShape = if (message.isUser) {
     RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 20.dp, bottomEnd = 6.dp)
@@ -767,7 +792,7 @@ private fun ChatBubbleRow(message: ChatMessageItem) {
   ) {
     Box(
       modifier = Modifier
-        .widthIn(max = 330.dp)
+        .widthIn(max = 336.dp)
         .neumorphicExtruded(
           shape = bubbleShape,
           elevation = 3.5.dp,
@@ -813,12 +838,109 @@ private fun ChatBubbleRow(message: ChatMessageItem) {
 
         Spacer(modifier = Modifier.height(4.dp))
 
-        Text(
-          text = message.text,
-          style = MaterialTheme.typography.bodyMedium,
-          color = contentColor,
-          lineHeight = 20.sp
-        )
+        SelectionContainer {
+          Text(
+            text = message.text,
+            style = MaterialTheme.typography.bodyMedium,
+            color = contentColor,
+            lineHeight = 20.sp
+          )
+        }
+
+        if (!message.isUser && !message.isError && message.text.isNotBlank()) {
+          Spacer(modifier = Modifier.height(8.dp))
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically
+          ) {
+            Box(
+              modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .background(
+                  if (copiedRecently) EmeraldOptimal.copy(alpha = 0.16f)
+                  else neu.baseBg.copy(alpha = 0.72f)
+                )
+                .border(
+                  0.75.dp,
+                  if (copiedRecently) EmeraldOptimal.copy(alpha = 0.45f) else neu.hairlineDivider,
+                  RoundedCornerShape(8.dp)
+                )
+                .clickable {
+                  val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                  clipboard?.setPrimaryClip(ClipData.newPlainText("TN MedLeave AI Advice", message.text))
+                  haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                  copiedRecently = true
+                }
+                .padding(horizontal = 8.dp, vertical = 4.dp)
+                .testTag("copy_ai_reply_${message.id}")
+            ) {
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+              ) {
+                Icon(
+                  imageVector = if (copiedRecently) Icons.Default.Check else Icons.Default.ContentCopy,
+                  contentDescription = "Copy AI Response",
+                  tint = if (copiedRecently) EmeraldOptimal else neu.textSecondary,
+                  modifier = Modifier.size(12.dp)
+                )
+                Text(
+                  text = if (copiedRecently) "Copied" else "Copy",
+                  fontFamily = JetBrainsMonoFontFamily,
+                  fontSize = 9.5.sp,
+                  fontWeight = FontWeight.ExtraBold,
+                  color = if (copiedRecently) EmeraldOptimal else neu.textSecondary,
+                  maxLines = 1,
+                  softWrap = false
+                )
+              }
+            }
+
+            Spacer(modifier = Modifier.width(6.dp))
+
+            Box(
+              modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .background(neu.primaryAccent.copy(alpha = if (neu.isDark) 0.16f else 0.10f))
+                .border(0.75.dp, neu.primaryAccent.copy(alpha = 0.28f), RoundedCornerShape(8.dp))
+                .clickable {
+                  haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                  val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_SUBJECT, "TN MedLeave Pro — AI Advisor Note")
+                    putExtra(Intent.EXTRA_TEXT, message.text)
+                  }
+                  runCatching {
+                    context.startActivity(Intent.createChooser(shareIntent, "Share AI Advisor Reply"))
+                  }
+                }
+                .padding(horizontal = 8.dp, vertical = 4.dp)
+                .testTag("share_ai_reply_${message.id}")
+            ) {
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+              ) {
+                Icon(
+                  imageVector = Icons.Default.Share,
+                  contentDescription = "Share AI Response",
+                  tint = neu.primaryAccent,
+                  modifier = Modifier.size(12.dp)
+                )
+                Text(
+                  text = "Share",
+                  fontFamily = JetBrainsMonoFontFamily,
+                  fontSize = 9.5.sp,
+                  fontWeight = FontWeight.ExtraBold,
+                  color = neu.primaryAccent,
+                  maxLines = 1,
+                  softWrap = false
+                )
+              }
+            }
+          }
+        }
       }
     }
   }

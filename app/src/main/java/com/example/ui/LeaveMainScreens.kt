@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -113,13 +114,21 @@ fun OverviewTabScreen(
   onClearAllLapsedCols: (List<com.example.domain.ColExpiryItem>) -> Unit = {},
   onRestoreArchivedLapsedCols: () -> Unit = {},
   isClearingLapsedCols: Boolean = false,
-  dutyShifts: List<com.example.data.DutyShift> = emptyList()
+  dutyShifts: List<com.example.data.DutyShift> = emptyList(),
+  scrollToTopTrigger: Int = 0
 ) {
   val context = LocalContext.current
   val summary = state.yearSummary
   var activeSubTab by remember { mutableStateOf(0) }
   var showCrossYearPongalDialog by remember { mutableStateOf(false) }
   var activeOfficialDocRequest by remember { mutableStateOf<com.example.domain.OfficialDocumentRequest?>(null) }
+  val overviewListState = rememberLazyListState()
+
+  androidx.compose.runtime.LaunchedEffect(scrollToTopTrigger) {
+    if (scrollToTopTrigger > 0) {
+      overviewListState.animateScrollToItem(0)
+    }
+  }
 
   val overviewSubTabs = remember(summary.year) {
     listOf(
@@ -145,6 +154,7 @@ fun OverviewTabScreen(
   }
 
   LazyColumn(
+    state = overviewListState,
     modifier = Modifier
       .fillMaxSize()
       .testTag("overview_tab_list"),
@@ -186,15 +196,7 @@ fun OverviewTabScreen(
 
     when (activeSubTab) {
       0 -> {
-        // SUB-TAB 0: TODAY (6-Axis Hexagonal Fingerprint + Daily Command Deck, Quick Actions & Actionable Alerts)
-        item {
-          NeumorphicSixAxisFingerprintCard(
-            summary = summary,
-            colGhAudit = state.colGhAuditYear,
-            initiallyShowAllBreakdownBars = true
-          )
-        }
-
+        // SUB-TAB 0: TODAY (Action-First Daily Command Deck, Quick Actions & Urgent Watchdog Alerts)
         item {
           SmartTodayCommandDeckCard(
             state = state,
@@ -590,10 +592,17 @@ fun LedgerTabScreen(
   onConsumePendingWorkflowRecord: () -> Unit = {},
   onSaveWorkflow: (com.example.data.LeaveWorkflowMeta, String?) -> Unit = { _, _ -> },
   onAttachSlipUri: (String, android.net.Uri) -> Unit = { _, _ -> },
-  onRemoveSlip: (String) -> Unit = {}
+  onRemoveSlip: (String) -> Unit = {},
+  scrollToTopTrigger: Int = 0
 ) {
   val context = LocalContext.current
   val neu = LocalNeumorphicColors.current
+  val ledgerListState = rememberLazyListState()
+  androidx.compose.runtime.LaunchedEffect(scrollToTopTrigger) {
+    if (scrollToTopTrigger > 0) {
+      ledgerListState.animateScrollToItem(0)
+    }
+  }
   var metaVersion by remember { mutableStateOf(0) }
   var selectedSrFilter by remember { mutableStateOf<SrReconciliationState?>(null) }
   var activeVaultRecord by remember { mutableStateOf<Pair<LeaveRecord, RecordAttachmentMeta>?>(null) }
@@ -610,11 +619,12 @@ fun LedgerTabScreen(
     }
   }
 
-  // Wave-2 Upgrade #2: Instant Search & Multi-Year Cross-Filter state
+  // Wave-2 Upgrade #2: Instant Search, Sort Order & Multi-Year Cross-Filter state
   var searchQuery by remember { mutableStateOf("") }
   var searchAllYears by remember { mutableStateOf(false) }
   var onlyHalfDays by remember { mutableStateOf(false) }
   var onlyPairedOrRef by remember { mutableStateOf(false) }
+  var sortNewestFirst by remember { mutableStateOf(true) }
 
   // Sub-Tab Switcher state
   var activeSubTab by remember { mutableStateOf(0) }
@@ -632,7 +642,8 @@ fun LedgerTabScreen(
     searchQuery,
     searchAllYears,
     onlyHalfDays,
-    onlyPairedOrRef
+    onlyPairedOrRef,
+    sortNewestFirst
   ) {
     val basePool = if (searchAllYears) {
       state.allRecords.filter { rec ->
@@ -643,7 +654,7 @@ fun LedgerTabScreen(
     }
 
     val q = searchQuery.trim().lowercase()
-    basePool.filter { rec ->
+    val filtered = basePool.filter { rec ->
       val meta = LedgerEnrichmentStore.getMetaForRecord(rec, allMetaMap)
       val srMatch = selectedSrFilter == null || meta.srState == selectedSrFilter
       val halfMatch = !onlyHalfDays || rec.isHalfDay || rec.notes.contains("[FN]") || rec.notes.contains("[AN]")
@@ -660,7 +671,24 @@ fun LedgerTabScreen(
           meta.srState.shortBadge.lowercase().contains(q)
       }
       srMatch && halfMatch && pairedMatch && queryMatch
-    }.sortedByDescending { it.dateIso }
+    }
+    if (sortNewestFirst) {
+      filtered.sortedByDescending { it.dateIso }
+    } else {
+      filtered.sortedBy { it.dateIso }
+    }
+  }
+
+  val groupedLedgerMonths = remember(displayedRecords) {
+    val grouped = linkedMapOf<String, MutableList<LeaveRecord>>()
+    displayedRecords.forEach { rec ->
+      val key = runCatching {
+        val parsed = java.time.LocalDate.parse(rec.dateIso)
+        "${parsed.month.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH).uppercase()} ${parsed.year}"
+      }.getOrDefault(rec.dateIso.take(7).ifBlank { "OTHER" })
+      grouped.getOrPut(key) { mutableListOf() }.add(rec)
+    }
+    grouped.entries.map { it.key to it.value.toList() }
   }
 
   val ledgerSubTabs = remember(displayedRecords.size, state.allRecords.size) {
@@ -691,7 +719,12 @@ fun LedgerTabScreen(
   }
   val totalRedundantEntries = duplicateGroups.size
 
+  val filteredTotalDays = remember(displayedRecords) {
+    displayedRecords.sumOf { if (it.isHalfDay) 0.5 else 1.0 }
+  }
+
   LazyColumn(
+    state = ledgerListState,
     modifier = Modifier
       .fillMaxSize()
       .testTag("ledger_tab_list"),
@@ -826,7 +859,34 @@ fun LedgerTabScreen(
             onToggleOnlyHalfDays = { onlyHalfDays = !onlyHalfDays },
             onlyPairedOrRef = onlyPairedOrRef,
             onToggleOnlyPairedOrRef = { onlyPairedOrRef = !onlyPairedOrRef },
-            resultCount = displayedRecords.size
+            resultCount = displayedRecords.size,
+            sortNewestFirst = sortNewestFirst,
+            onToggleSortOrder = { sortNewestFirst = !sortNewestFirst },
+            totalDays = filteredTotalDays,
+            onShareFilteredSummary = {
+              val scopeLabel = if (searchAllYears) "2023–2027" else "${state.selectedYear}"
+              val catLabel = state.selectedCategory?.shortLabel ?: "All Categories"
+              val summaryText = buildString {
+                appendLine("TN MedLeave Pro — Filtered Leave Ledger ($scopeLabel • $catLabel)")
+                if (searchQuery.isNotBlank()) appendLine("Filter Query: \"$searchQuery\"")
+                appendLine("Total: ${displayedRecords.size} entries (${formatDoubleDays(filteredTotalDays)} days)")
+                appendLine("━━━━━━━━━━━━━━━━━━━━━━")
+                displayedRecords.forEachIndexed { idx, rec ->
+                  val dLabel = if (rec.isHalfDay) "0.5d" else "1.0d"
+                  val noteText = rec.notes.ifBlank { rec.category.fullTitle }
+                  val pairSuffix = if (rec.pairedDateIso.isNotBlank()) " [Paired: ${rec.pairedDateIso}]" else ""
+                  appendLine("${idx + 1}. ${rec.dateIso} • ${rec.category.shortLabel} ($dLabel) — $noteText$pairSuffix")
+                }
+              }
+              val shareIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(android.content.Intent.EXTRA_SUBJECT, "TN MedLeave Ledger Summary ($scopeLabel)")
+                putExtra(android.content.Intent.EXTRA_TEXT, summaryText)
+              }
+              runCatching {
+                context.startActivity(android.content.Intent.createChooser(shareIntent, "Share Filtered Ledger"))
+              }
+            }
           )
         }
 
@@ -1027,28 +1087,80 @@ fun LedgerTabScreen(
             }
           }
         } else {
-          items(displayedRecords, key = { it.id }) { record ->
-            val recordMeta = LedgerEnrichmentStore.getMetaForRecord(record, allMetaMap)
-            LeaveRecordSquircleRow(
-              record = record,
-              onDelete = { _ -> onDeleteWithUndo(record) },
-              meta = recordMeta,
-              onToggleSrState = { updatedMeta ->
-                LedgerEnrichmentStore.saveMetaForRecord(context, updatedMeta)
-                metaVersion++
-                onShowStatusBanner("Updated ${ClinicalDateFormatter.formatFriendlyDate(record.dateIso)} (${record.leaveType}) → ${updatedMeta.srState.shortBadge}")
-              },
-              onOpenCertificateVault = { rec, meta ->
-                activeVaultRecord = rec to meta
-              },
-              onEditRecord = { rec ->
-                recordBeingEdited = rec
-              },
-              workflow = workflowsByRecordId[record.id],
-              onOpenPaperworkSheet = { rec ->
-                activePaperworkRecord = rec
+          groupedLedgerMonths.forEach { (monthTitle, monthRecords) ->
+            item(key = "month_header_$monthTitle") {
+              Row(
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .padding(top = 6.dp, bottom = 2.dp, start = 2.dp, end = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+              ) {
+                Box(
+                  modifier = Modifier
+                    .size(6.dp)
+                    .clip(androidx.compose.foundation.shape.CircleShape)
+                    .background(neu.primaryAccent)
+                )
+                Text(
+                  text = monthTitle,
+                  fontFamily = JetBrainsMonoFontFamily,
+                  fontSize = 11.sp,
+                  fontWeight = FontWeight.ExtraBold,
+                  letterSpacing = 0.6.sp,
+                  color = neu.textPrimary,
+                  maxLines = 1,
+                  softWrap = false
+                )
+                Box(
+                  modifier = Modifier
+                    .weight(1f)
+                    .height(1.dp)
+                    .background(neu.hairlineDivider.copy(alpha = 0.55f))
+                )
+                Box(
+                  modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(neu.primaryAccent.copy(alpha = if (neu.isDark) 0.16f else 0.10f))
+                    .border(0.75.dp, neu.primaryAccent.copy(alpha = 0.24f), RoundedCornerShape(8.dp))
+                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                ) {
+                  Text(
+                    text = if (monthRecords.size == 1) "1 ENTRY" else "${monthRecords.size} ENTRIES",
+                    fontFamily = JetBrainsMonoFontFamily,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = neu.primaryAccent,
+                    maxLines = 1,
+                    softWrap = false
+                  )
+                }
               }
-            )
+            }
+
+            items(monthRecords, key = { it.id }) { record ->
+              val recordMeta = LedgerEnrichmentStore.getMetaForRecord(record, allMetaMap)
+              LeaveRecordSquircleRow(
+                record = record,
+                onDelete = { _ -> onDeleteWithUndo(record) },
+                meta = recordMeta,
+                onToggleSrState = { updatedMeta ->
+                  LedgerEnrichmentStore.saveMetaForRecord(context, updatedMeta)
+                  metaVersion++
+                  onShowStatusBanner("Updated ${ClinicalDateFormatter.formatFriendlyDate(record.dateIso)} (${record.leaveType}) → ${updatedMeta.srState.shortBadge}")
+                },
+                onOpenCertificateVault = { rec, meta ->
+                  activeVaultRecord = rec to meta
+                },
+                onEditRecord = { rec ->
+                  recordBeingEdited = rec
+                },
+                workflow = workflowsByRecordId[record.id],
+                onOpenPaperworkSheet = { rec ->
+                  activePaperworkRecord = rec
+                }
+              )
+            }
           }
         }
       }
@@ -1288,14 +1400,22 @@ fun OptimizerTabScreen(
   onSetPinnedDate: (String, String?) -> Unit = { _, _ -> },
   onTogglePlannedWorkHoliday: (String) -> Unit = {},
   onClearSteeringOverrides: () -> Unit = {},
-  onRecalibrateStrategy: (isGeminiActive: Boolean, focusGoal: String) -> Unit = { _, _ -> }
+  onRecalibrateStrategy: (isGeminiActive: Boolean, focusGoal: String) -> Unit = { _, _ -> },
+  scrollToTopTrigger: Int = 0
 ) {
   val context = LocalContext.current
   val neu = LocalNeumorphicColors.current
+  val optimizerListState = rememberLazyListState()
   var startInput by remember { mutableStateOf("2026-12-24") }
   var endInput by remember { mutableStateOf("2027-01-01") }
   var activeSubTab by remember { mutableStateOf(0) }
   var optimizerOfficialDocReq by remember { mutableStateOf<com.example.domain.OfficialDocumentRequest?>(null) }
+
+  androidx.compose.runtime.LaunchedEffect(scrollToTopTrigger) {
+    if (scrollToTopTrigger > 0) {
+      optimizerListState.animateScrollToItem(0)
+    }
+  }
 
   androidx.compose.runtime.LaunchedEffect(deepLinkGoalHint) {
     if (!deepLinkGoalHint.isNullOrBlank()) {
@@ -1333,6 +1453,7 @@ fun OptimizerTabScreen(
   }
 
   LazyColumn(
+    state = optimizerListState,
     modifier = Modifier
       .fillMaxSize()
       .testTag("optimizer_tab_list"),
@@ -1844,20 +1965,27 @@ private fun SmartBridgeCard(
     )
   }
 
+  val cardShape = RoundedCornerShape(22.dp)
+  val freeDaysBonus = (bridge.totalDaysOff - bridge.leaveCreditsRequired).coerceAtLeast(0)
+
   Box(
     modifier = Modifier
       .fillMaxWidth()
       .neumorphicExtruded(
-        shape = IosSharpCardShape,
-        elevation = 5.dp,
-        blurRadius = 10.dp,
+        shape = cardShape,
+        elevation = 6.dp,
+        blurRadius = 12.dp,
         accentTint = actions.aiOptimize,
         accentTintAlpha = 0.03f,
-        borderAlpha = 0.32f,
+        borderAlpha = 0.34f,
         neu = neu
       )
   ) {
-    Column(modifier = Modifier.padding(18.dp)) {
+    Column(
+      modifier = Modifier.padding(16.dp),
+      verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+      // Row 1: Flush-Left Soft-Tinted ROI Pill | Compact Credit Chip Flush-Right
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -1867,65 +1995,123 @@ private fun SmartBridgeCard(
           modifier = Modifier
             .weight(1f, fill = false)
             .padding(end = 8.dp)
-            .neumorphicInset(
-              shape = IosSharpBadgeShape,
-              depth = 1.5.dp,
-              blurRadius = 3.dp,
-              accentTint = actions.aiOptimize,
-              accentTintAlpha = 0.12f,
-              borderColor = actions.aiOptimize.copy(alpha = 0.30f),
-              neu = neu
-            )
+            .clip(RoundedCornerShape(9.dp))
+            .background(actions.aiOptimize.copy(alpha = if (neu.isDark) 0.18f else 0.12f))
+            .border(0.75.dp, actions.aiOptimize.copy(alpha = 0.30f), RoundedCornerShape(9.dp))
         ) {
           Text(
-            text = "${bridge.efficiencyRatio}x MULTIPLIER • ${bridge.totalDaysOff} DAYS OFF",
-            style = MaterialTheme.typography.labelMedium,
+            text = "${bridge.efficiencyRatio}x ROI • ${bridge.totalDaysOff} DAYS OFF",
+            fontFamily = JetBrainsMonoFontFamily,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.ExtraBold,
             color = actions.aiOptimize,
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.5.dp)
           )
         }
+        Box(
+          modifier = Modifier
+            .clip(RoundedCornerShape(9.dp))
+            .background(neu.primaryAccent.copy(alpha = if (neu.isDark) 0.16f else 0.10f))
+            .border(0.75.dp, neu.primaryAccent.copy(alpha = 0.25f), RoundedCornerShape(9.dp))
+        ) {
+          Text(
+            text = "Uses ${bridge.leaveCreditsRequired} Cr",
+            fontFamily = JetBrainsMonoFontFamily,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.ExtraBold,
+            color = neu.primaryAccent,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.5.dp)
+          )
+        }
+      }
+
+      // Row 2: Flush-Left Title & Recommended Mix Subtitle
+      Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(3.dp)
+      ) {
         Text(
-          text = "Uses ${bridge.leaveCreditsRequired} credit(s)",
-          style = MaterialTheme.typography.labelLarge,
-          color = neu.primaryAccent,
-          maxLines = 1,
-          softWrap = false
+          text = bridge.title,
+          style = MaterialTheme.typography.titleMedium,
+          fontSize = 17.sp,
+          lineHeight = 22.sp,
+          fontWeight = FontWeight.ExtraBold,
+          color = neu.textPrimary
+        )
+        Text(
+          text = bridge.recommendedMix,
+          style = MaterialTheme.typography.bodyMedium,
+          fontSize = 12.sp,
+          fontWeight = FontWeight.SemiBold,
+          color = neu.primaryAccent
         )
       }
 
-      Spacer(modifier = Modifier.height(10.dp))
-      Text(
-        text = bridge.title,
-        style = MaterialTheme.typography.titleLarge,
-        fontWeight = FontWeight.Bold,
-        color = neu.textPrimary
-      )
-      Spacer(modifier = Modifier.height(4.dp))
-      Text(
-        text = bridge.recommendedMix,
-        style = MaterialTheme.typography.bodyMedium,
-        fontWeight = FontWeight.SemiBold,
-        color = neu.primaryAccent
-      )
+      // Row 3: 3-Well Carved Neumorphic Metric Strip (Matches Optimizer Bridge Cards)
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+      ) {
+        listOf(
+          Triple("TOTAL BREAK", "${bridge.totalDaysOff} Days", actions.aiOptimize),
+          Triple("CREDITS USED", "${bridge.leaveCreditsRequired} Cr", neu.primaryAccent),
+          Triple("FREE BONUS", "+${freeDaysBonus}d", BadgeClGreen)
+        ).forEach { (metricLabel, metricVal, metricAccent) ->
+          Column(
+            modifier = Modifier
+              .weight(1f)
+              .neumorphicInset(
+                shape = RoundedCornerShape(13.dp),
+                depth = 2.dp,
+                blurRadius = 4.dp,
+                accentTint = metricAccent,
+                accentTintAlpha = 0.05f,
+                neu = neu
+              )
+              .padding(horizontal = 8.dp, vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+          ) {
+            Text(
+              text = metricLabel,
+              fontFamily = JetBrainsMonoFontFamily,
+              fontSize = 8.sp,
+              fontWeight = FontWeight.ExtraBold,
+              color = neu.textSecondary,
+              maxLines = 1,
+              softWrap = false
+            )
+            Text(
+              text = metricVal,
+              fontFamily = JetBrainsMonoFontFamily,
+              fontSize = 13.5.sp,
+              fontWeight = FontWeight.ExtraBold,
+              color = metricAccent,
+              maxLines = 1,
+              softWrap = false
+            )
+          }
+        }
+      }
 
-      Spacer(modifier = Modifier.height(12.dp))
-
-      // Unified Sculpted Itinerary Timeline Well (eliminates nested-box clutter)
+      // Row 4: Aligned 3-Column Itinerary Timetable Well ([Badge] [Date/Day] [Description])
       Box(
         modifier = Modifier
           .fillMaxWidth()
           .neumorphicInset(
-            shape = IosSharpWellShape,
+            shape = RoundedCornerShape(16.dp),
             depth = 2.2.dp,
             blurRadius = 4.5.dp,
             neu = neu
           )
           .padding(horizontal = 12.dp, vertical = 10.dp)
       ) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
           bridge.dayByDayBreakdown.forEachIndexed { idx, step ->
             val badgeColor = when (step.badgeType) {
               "GH" -> BadgeGhLime
@@ -1933,49 +2119,55 @@ private fun SmartBridgeCard(
               "WEEKEND" -> BadgeColCyan
               else -> BadgeClGreen
             }
+            val shortBadge = when (step.badgeType) {
+              "WEEKEND" -> "WKND"
+              else -> step.badgeType.replace("_", " ").take(5)
+            }
             Row(
               modifier = Modifier.fillMaxWidth(),
               verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(10.dp)
+              horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
               Box(
                 modifier = Modifier
-                  .width(68.dp)
-                  .clip(IosSharpMicroShape)
-                  .background(badgeColor)
-                  .padding(horizontal = 6.dp, vertical = 3.5.dp),
+                  .width(48.dp)
+                  .clip(RoundedCornerShape(7.dp))
+                  .background(badgeColor.copy(alpha = if (neu.isDark) 0.22f else 0.14f))
+                  .border(0.75.dp, badgeColor.copy(alpha = 0.35f), RoundedCornerShape(7.dp))
+                  .padding(vertical = 3.dp),
                 contentAlignment = Alignment.Center
               ) {
                 Text(
-                  text = step.badgeType.replace("_", " "),
+                  text = shortBadge,
                   fontFamily = JetBrainsMonoFontFamily,
-                  fontSize = 9.sp,
+                  fontSize = 8.5.sp,
                   fontWeight = FontWeight.ExtraBold,
-                  color = Color.White,
+                  color = badgeColor,
                   maxLines = 1,
                   softWrap = false
                 )
               }
-              Column(modifier = Modifier.weight(1f)) {
-                Text(
-                  text = step.dayLabel,
-                  fontFamily = JetBrainsMonoFontFamily,
-                  fontSize = 11.5.sp,
-                  fontWeight = FontWeight.Bold,
-                  color = neu.textPrimary,
-                  maxLines = 1,
-                  softWrap = false
-                )
-                Text(
-                  text = step.description,
-                  style = MaterialTheme.typography.bodySmall,
-                  fontSize = 11.sp,
-                  color = neu.textSecondary,
-                  maxLines = 1,
-                  softWrap = false,
-                  overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                )
-              }
+              Text(
+                text = step.dayLabel,
+                fontFamily = JetBrainsMonoFontFamily,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                color = neu.textPrimary,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.width(86.dp)
+              )
+              Text(
+                text = step.description,
+                style = MaterialTheme.typography.bodySmall,
+                fontSize = 11.sp,
+                color = neu.textSecondary,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+              )
             }
             if (idx < bridge.dayByDayBreakdown.lastIndex) {
               Box(
@@ -1989,30 +2181,30 @@ private fun SmartBridgeCard(
         }
       }
 
-      Spacer(modifier = Modifier.height(10.dp))
       Text(
         text = bridge.tnRuleComplianceNote,
         style = MaterialTheme.typography.bodyMedium,
         color = neu.textSecondary,
-        fontSize = 11.sp
+        fontSize = 11.sp,
+        lineHeight = 15.sp
       )
 
-      Spacer(modifier = Modifier.height(12.dp))
-      NeumorphicFunctionalButton(
-        text = "Auto-Log Recommended Credits to 2026 Ledger",
-        role = ActionButtonRole.CREATE_PRIMARY,
-        icon = Icons.Default.CheckCircle,
-        onClick = onApply,
-        modifier = Modifier
-          .fillMaxWidth()
-          .testTag("apply_bridge_${bridge.id}")
-      )
-      Spacer(modifier = Modifier.height(8.dp))
-      OptimizerQuickTableShareBar(
-        table = shareTable,
-        tagPrefix = "smart_bridge_${bridge.id}",
-        onOpenTablePreview = { showBridgeTableDialog = true }
-      )
+      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        NeumorphicFunctionalButton(
+          text = "Auto-Log Recommended Credits to Ledger",
+          role = ActionButtonRole.CREATE_PRIMARY,
+          icon = Icons.Default.CheckCircle,
+          onClick = onApply,
+          modifier = Modifier
+            .fillMaxWidth()
+            .testTag("apply_bridge_${bridge.id}")
+        )
+        OptimizerQuickTableShareBar(
+          table = shareTable,
+          tagPrefix = "smart_bridge_${bridge.id}",
+          onOpenTablePreview = { showBridgeTableDialog = true }
+        )
+      }
     }
   }
 }

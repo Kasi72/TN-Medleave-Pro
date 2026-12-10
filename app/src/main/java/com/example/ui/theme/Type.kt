@@ -33,49 +33,56 @@ val Typography = Typography(
     fontWeight = FontWeight.Bold,
     fontSize = 34.sp,
     lineHeight = 40.sp,
-    letterSpacing = (-0.75).sp
+    letterSpacing = (-0.75).sp,
+    fontFeatureSettings = "tnum"
   ),
   displayMedium = TextStyle(
     fontFamily = SpaceGroteskFontFamily,
     fontWeight = FontWeight.Bold,
     fontSize = 28.sp,
     lineHeight = 34.sp,
-    letterSpacing = (-0.55).sp
+    letterSpacing = (-0.55).sp,
+    fontFeatureSettings = "tnum"
   ),
   headlineLarge = TextStyle(
     fontFamily = SpaceGroteskFontFamily,
     fontWeight = FontWeight.Bold,
     fontSize = 25.sp,
     lineHeight = 31.sp,
-    letterSpacing = (-0.45).sp
+    letterSpacing = (-0.45).sp,
+    fontFeatureSettings = "tnum"
   ),
   headlineMedium = TextStyle(
     fontFamily = SpaceGroteskFontFamily,
     fontWeight = FontWeight.Bold,
     fontSize = 20.sp,
     lineHeight = 25.sp,
-    letterSpacing = (-0.4).sp
+    letterSpacing = (-0.4).sp,
+    fontFeatureSettings = "tnum"
   ),
   titleLarge = TextStyle(
     fontFamily = SpaceGroteskFontFamily,
     fontWeight = FontWeight.Bold,
     fontSize = 17.5.sp,
     lineHeight = 22.sp,
-    letterSpacing = (-0.3).sp
+    letterSpacing = (-0.3).sp,
+    fontFeatureSettings = "tnum"
   ),
   titleMedium = TextStyle(
     fontFamily = SpaceGroteskFontFamily,
     fontWeight = FontWeight.SemiBold,
     fontSize = 15.5.sp,
     lineHeight = 20.5.sp,
-    letterSpacing = (-0.25).sp
+    letterSpacing = (-0.25).sp,
+    fontFeatureSettings = "tnum"
   ),
   titleSmall = TextStyle(
     fontFamily = SpaceGroteskFontFamily,
     fontWeight = FontWeight.SemiBold,
     fontSize = 13.5.sp,
     lineHeight = 18.sp,
-    letterSpacing = (-0.15).sp
+    letterSpacing = (-0.15).sp,
+    fontFeatureSettings = "tnum"
   ),
   bodyLarge = TextStyle(
     fontFamily = PlusJakartaFontFamily,
@@ -101,20 +108,23 @@ val Typography = Typography(
     fontWeight = FontWeight.SemiBold,
     fontSize = 12.5.sp,
     lineHeight = 17.sp,
-    letterSpacing = (-0.1).sp
+    letterSpacing = (-0.1).sp,
+    fontFeatureSettings = "tnum"
   ),
   labelMedium = TextStyle(
     fontFamily = JetBrainsMonoFontFamily,
     fontWeight = FontWeight.SemiBold,
     fontSize = 11.5.sp,
     lineHeight = 15.sp,
-    letterSpacing = 0.1.sp
+    letterSpacing = 0.1.sp,
+    fontFeatureSettings = "tnum"
   ),
   labelSmall = TextStyle(
     fontFamily = JetBrainsMonoFontFamily,
     fontWeight = FontWeight.SemiBold,
     fontSize = 10.sp,
     lineHeight = 13.sp,
-    letterSpacing = 0.25.sp
+    letterSpacing = 0.25.sp,
+    fontFeatureSettings = "tnum"
   )
 )

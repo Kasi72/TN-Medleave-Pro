@@ -1,6 +1,11 @@
 package com.example.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -9,6 +14,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -46,13 +52,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -380,7 +390,10 @@ fun NeumorphicGovernanceScoreHeroCard(
 }
 
 /**
- * Circular 3D Neumorphic Dial Gauge matching Screenshot 2's top-left "63 CREDIBILITY" dial.
+ * Chronograph-grade Circular 3D Neumorphic Dial Gauge:
+ * - Spring-animated arc sweep with soft luminous leading tip jewel
+ * - Progressive illuminated radial instrument tick marks (lit up to active score, bold major quartiles)
+ * - Smooth rolling odometer counter with tabular numerals (tnum)
  */
 @Composable
 fun NeumorphicCircularDialGauge(
@@ -390,7 +403,20 @@ fun NeumorphicCircularDialGauge(
   modifier: Modifier = Modifier
 ) {
   val neu = LocalNeumorphicColors.current
-  val fraction = (score / 100f).coerceIn(0.08f, 1f)
+  val targetFraction = (score / 100f).coerceIn(0.08f, 1f)
+  val animatedFraction by animateFloatAsState(
+    targetValue = targetFraction,
+    animationSpec = spring(
+      dampingRatio = 0.78f,
+      stiffness = 200f
+    ),
+    label = "dial_arc_fraction"
+  )
+  val animatedScore by animateIntAsState(
+    targetValue = score,
+    animationSpec = tween(durationMillis = 520, easing = FastOutSlowInEasing),
+    label = "dial_odometer_score"
+  )
 
   // Outer Extruded 3D Circular Bezel Ring
   Box(
@@ -400,6 +426,8 @@ fun NeumorphicCircularDialGauge(
         shape = CircleShape,
         elevation = 5.5.dp,
         blurRadius = 11.dp,
+        accentTint = accentColor,
+        accentTintAlpha = 0.05f,
         neu = neu
       ),
     contentAlignment = Alignment.Center
@@ -416,8 +444,10 @@ fun NeumorphicCircularDialGauge(
         ),
       contentAlignment = Alignment.Center
     ) {
-      val tickColor = neu.darkShadow.copy(alpha = if (neu.isDark) 0.65f else 0.58f)
+      val mutedTickColor = neu.darkShadow.copy(alpha = if (neu.isDark) 0.62f else 0.50f)
+      val litTickColor = accentColor.copy(alpha = if (neu.isDark) 0.92f else 0.85f)
       val trackColor = neu.darkShadow.copy(alpha = if (neu.isDark) 0.35f else 0.25f)
+      val arcGlowTip = lerp(accentColor, Color.White, 0.35f)
 
       Canvas(modifier = Modifier.fillMaxSize()) {
         val cx = size.width / 2f
@@ -425,6 +455,7 @@ fun NeumorphicCircularDialGauge(
         val outerR = (size.minDimension / 2f) - 7.dp.toPx()
         val startAngleDeg = 145f
         val totalSweepDeg = 250f
+        val currentSweepDeg = totalSweepDeg * animatedFraction
 
         // 1. Subtle Full Gauge Track Arc
         val arcTopLeft = Offset(cx - outerR, cy - outerR)
@@ -439,34 +470,69 @@ fun NeumorphicCircularDialGauge(
           style = Stroke(width = 5.dp.toPx(), cap = StrokeCap.Round)
         )
 
-        // 2. Active Slate-Navy Progress Arc
+        // 2. Soft Luminous Outer Aura + Crisp Active Progress Arc
+        drawArc(
+          color = accentColor.copy(alpha = 0.22f),
+          startAngle = startAngleDeg,
+          sweepAngle = currentSweepDeg,
+          useCenter = false,
+          topLeft = arcTopLeft,
+          size = arcSize,
+          style = Stroke(width = 8.5.dp.toPx(), cap = StrokeCap.Round)
+        )
         drawArc(
           color = accentColor,
           startAngle = startAngleDeg,
-          sweepAngle = totalSweepDeg * fraction,
+          sweepAngle = currentSweepDeg,
           useCenter = false,
           topLeft = arcTopLeft,
           size = arcSize,
           style = Stroke(width = 5.5.dp.toPx(), cap = StrokeCap.Round)
         )
 
-        // 3. Radial Instrument Tick Marks around the inner perimeter
+        // 3. Progressive Illuminated Radial Instrument Tick Marks
         val tickCount = 20
         val tickOuterR = outerR - 5.dp.toPx()
-        val tickInnerR = tickOuterR - 3.2.dp.toPx()
         for (i in 0..tickCount) {
-          val deg = startAngleDeg + (totalSweepDeg * (i.toFloat() / tickCount.toFloat()))
+          val tickRatio = i.toFloat() / tickCount.toFloat()
+          val isMajor = i % 5 == 0
+          val isLit = tickRatio <= animatedFraction + 0.01f
+          val tickLen = if (isMajor) 4.4.dp.toPx() else 2.8.dp.toPx()
+          val tickInnerR = tickOuterR - tickLen
+          val deg = startAngleDeg + (totalSweepDeg * tickRatio)
           val rad = Math.toRadians(deg.toDouble())
           val cosA = cos(rad).toFloat()
           val sinA = sin(rad).toFloat()
           drawLine(
-            color = tickColor,
+            color = if (isLit) litTickColor else mutedTickColor,
             start = Offset(cx + tickInnerR * cosA, cy + tickInnerR * sinA),
             end = Offset(cx + tickOuterR * cosA, cy + tickOuterR * sinA),
-            strokeWidth = 1.3.dp.toPx(),
+            strokeWidth = if (isMajor) 1.65.dp.toPx() else 1.15.dp.toPx(),
             cap = StrokeCap.Round
           )
         }
+
+        // 4. Chronograph Leading Tip Jewel at the end of the active sweep
+        val tipAngleRad = Math.toRadians((startAngleDeg + currentSweepDeg).toDouble())
+        val tipCenter = Offset(
+          x = cx + outerR * cos(tipAngleRad).toFloat(),
+          y = cy + outerR * sin(tipAngleRad).toFloat()
+        )
+        drawCircle(
+          color = accentColor.copy(alpha = 0.30f),
+          radius = 5.4.dp.toPx(),
+          center = tipCenter
+        )
+        drawCircle(
+          color = arcGlowTip,
+          radius = 2.8.dp.toPx(),
+          center = tipCenter
+        )
+        drawCircle(
+          color = Color.White,
+          radius = 1.25.dp.toPx(),
+          center = tipCenter
+        )
       }
 
       Column(
@@ -475,7 +541,8 @@ fun NeumorphicCircularDialGauge(
         modifier = Modifier.padding(top = 4.dp)
       ) {
         Text(
-          text = score.toString(),
+          text = animatedScore.toString(),
+          style = MaterialTheme.typography.titleLarge,
           fontFamily = JetBrainsMonoFontFamily,
           fontSize = 21.sp,
           lineHeight = 23.sp,
@@ -497,8 +564,7 @@ fun NeumorphicCircularDialGauge(
 }
 
 /**
- * Single Carved 3D Inset Neumorphic Score Pill from the 2x3 Grid in Screenshot 2
- * (e.g. "METHODOLOGY / 6/10", "SIGNIFICANCE / 8/10", "CLARITY / 7/10").
+ * Single Carved 3D Inset Neumorphic Score Pill from the 2x3 Grid with tactile press-response & tabular alignment.
  */
 @Composable
 fun NeumorphicRecessedScorePill(
@@ -508,16 +574,25 @@ fun NeumorphicRecessedScorePill(
   modifier: Modifier = Modifier
 ) {
   val neu = LocalNeumorphicColors.current
+  val haptics = LocalHapticFeedback.current
+  val interactionSource = remember { MutableInteractionSource() }
   Box(
     modifier = modifier
       .defaultMinSize(minHeight = 62.dp)
+      .neumorphicPressScale(interactionSource, pressedScale = 0.968f)
       .neumorphicInset(
         shape = RoundedCornerShape(16.dp),
         depth = 4.2.dp,
         blurRadius = 8.5.dp,
         neu = neu
       )
-      .clickable { onClick() }
+      .clickable(
+        interactionSource = interactionSource,
+        indication = null
+      ) {
+        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        onClick()
+      }
       .padding(horizontal = 8.dp, vertical = 10.dp),
     contentAlignment = Alignment.Center
   ) {
@@ -540,6 +615,7 @@ fun NeumorphicRecessedScorePill(
       )
       Text(
         text = valueText,
+        style = MaterialTheme.typography.titleMedium,
         fontFamily = JetBrainsMonoFontFamily,
         fontSize = 15.5.sp,
         lineHeight = 19.sp,
@@ -778,7 +854,8 @@ fun NeumorphicSixAxisFingerprintCard(
 }
 
 /**
- * Custom Canvas drawing the 6-Axis Hexagonal Radar / Spider Chart inside the carved neumorphic well (Screenshot 2).
+ * Custom Canvas drawing the kinetic 6-Axis Hexagonal Radar / Spider Chart inside the carved neumorphic well.
+ * Smoothly spring-morphs all 6 vertices when switching years or logging leaves, with a soft radial inner-glow fill.
  */
 @Composable
 private fun SixAxisHexagonalRadarCanvas(
@@ -787,6 +864,18 @@ private fun SixAxisHexagonalRadarCanvas(
   gridColor: Color,
   labelColor: Color
 ) {
+  val animatedFractions = dimensions.mapIndexed { idx, dim ->
+    val targetFrac = (dim.tenPointScore / 10f).coerceIn(0.20f, 1.0f)
+    animateFloatAsState(
+      targetValue = targetFrac,
+      animationSpec = spring(
+        dampingRatio = 0.74f,
+        stiffness = 220f
+      ),
+      label = "radar_vertex_$idx"
+    ).value
+  }
+
   Canvas(modifier = Modifier.fillMaxSize()) {
     if (dimensions.isEmpty()) return@Canvas
     val cx = size.width / 2f
@@ -831,18 +920,27 @@ private fun SixAxisHexagonalRadarCanvas(
       )
     }
 
-    // 3. Weighted Data Polygon Fill + 2.dp Stroke
+    // 3. Weighted Morphing Data Polygon with Soft Radial Inner-Glow Gradient Fill + 2.dp Crisp Stroke
     val dataPath = Path().apply {
       for (i in 0 until count) {
-        val frac = (dimensions[i].tenPointScore / 10f).coerceIn(0.20f, 1.0f)
+        val frac = animatedFractions.getOrElse(i) { 0.20f }
         val pt = pointAt(i, frac)
         if (i == 0) moveTo(pt.x, pt.y) else lineTo(pt.x, pt.y)
       }
       close()
     }
+    val radialFill = Brush.radialGradient(
+      colors = listOf(
+        polygonColor.copy(alpha = 0.08f),
+        polygonColor.copy(alpha = 0.24f),
+        polygonColor.copy(alpha = 0.36f)
+      ),
+      center = Offset(cx, cy),
+      radius = maxRadius.coerceAtLeast(16f)
+    )
     drawPath(
       path = dataPath,
-      color = polygonColor.copy(alpha = 0.24f)
+      brush = radialFill
     )
     drawPath(
       path = dataPath,
@@ -850,7 +948,7 @@ private fun SixAxisHexagonalRadarCanvas(
       style = Stroke(width = 2.dp.toPx())
     )
 
-    // 4. Vertex Nodes (Slate-Navy ring with white center) + Monospace Vertex Labels ("CL 8", "COL 10", etc.)
+    // 4. Illuminated Vertex Nodes (soft outer halo + white center + crisp ring) + Monospace Vertex Labels
     val textPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
       color = labelColor.toArgb()
       textSize = 8.5.sp.toPx()
@@ -860,17 +958,22 @@ private fun SixAxisHexagonalRadarCanvas(
 
     for (i in 0 until count) {
       val dim = dimensions[i]
-      val frac = (dim.tenPointScore / 10f).coerceIn(0.20f, 1.0f)
+      val frac = animatedFractions.getOrElse(i) { 0.20f }
       val vertexPt = pointAt(i, frac)
 
       drawCircle(
+        color = polygonColor.copy(alpha = 0.22f),
+        radius = 5.4.dp.toPx(),
+        center = vertexPt
+      )
+      drawCircle(
         color = Color.White,
-        radius = 3.4.dp.toPx(),
+        radius = 3.2.dp.toPx(),
         center = vertexPt
       )
       drawCircle(
         color = polygonColor,
-        radius = 3.4.dp.toPx(),
+        radius = 3.2.dp.toPx(),
         center = vertexPt,
         style = Stroke(width = 1.7.dp.toPx())
       )
@@ -887,11 +990,7 @@ private fun SixAxisHexagonalRadarCanvas(
 }
 
 /**
- * Screenshot 3 Single Weighted Metric Row:
- * - Left: Title with weight ("Casual Leave Reserve (25%)")
- * - Right: Monospace score fraction ("8 / 10")
- * - Middle: Recessed slim progress track with rounded colored fill bar AND a colored terminal dot at the right end
- * - Bottom: Monospace analytical summary paragraph
+ * Single Weighted Metric Row with spring-sweeping glossy progress bar, glowing terminal dot halo, and tabular score fraction.
  */
 @Composable
 fun NeumorphicTerminalProgressMetricRow(
@@ -903,7 +1002,16 @@ fun NeumorphicTerminalProgressMetricRow(
   modifier: Modifier = Modifier
 ) {
   val neu = LocalNeumorphicColors.current
-  val clamped = progressFraction.coerceIn(0.06f, 1f)
+  val targetClamped = progressFraction.coerceIn(0.06f, 1f)
+  val animatedClamped by animateFloatAsState(
+    targetValue = targetClamped,
+    animationSpec = spring(
+      dampingRatio = 0.80f,
+      stiffness = 240f
+    ),
+    label = "rubric_metric_bar"
+  )
+  val topGloss = lerp(accentColor, Color.White, 0.34f)
 
   Column(
     modifier = modifier.fillMaxWidth(),
@@ -927,6 +1035,7 @@ fun NeumorphicTerminalProgressMetricRow(
       Spacer(modifier = Modifier.width(8.dp))
       Text(
         text = scoreFractionText,
+        style = MaterialTheme.typography.labelMedium,
         fontFamily = JetBrainsMonoFontFamily,
         fontSize = 12.5.sp,
         fontWeight = FontWeight.ExtraBold,
@@ -934,11 +1043,11 @@ fun NeumorphicTerminalProgressMetricRow(
       )
     }
 
-    // Progress Track with Rounded Bar Fill + Signature Colored Terminal Dot at the right end (Screenshot 3)
+    // Progress Track with Spring-Animated Glossy Bar Fill + Haloed Signature Terminal Dot
     Box(
       modifier = Modifier
         .fillMaxWidth()
-        .height(8.dp),
+        .height(10.dp),
       contentAlignment = Alignment.CenterStart
     ) {
       // Subtle recessed track line
@@ -950,23 +1059,35 @@ fun NeumorphicTerminalProgressMetricRow(
           .background(neu.darkShadow.copy(alpha = if (neu.isDark) 0.35f else 0.22f))
       )
 
-      // Active colored bar fill
+      // Active spring-animated colored bar fill with subtle top specular gloss
       Box(
         modifier = Modifier
-          .fillMaxWidth(clamped)
+          .fillMaxWidth(animatedClamped.coerceIn(0.06f, 1f))
           .height(6.dp)
           .clip(RoundedCornerShape(50))
-          .background(accentColor)
+          .background(
+            Brush.verticalGradient(
+              colors = listOf(topGloss, accentColor)
+            )
+          )
       )
 
-      // Signature Colored Terminal Dot at the right end of the track
+      // Signature Colored Terminal Dot with soft translucent halo at the right end of the track
       Box(
         modifier = Modifier
           .align(Alignment.CenterEnd)
-          .size(5.dp)
+          .size(10.dp)
           .clip(CircleShape)
-          .background(accentColor)
-      )
+          .background(accentColor.copy(alpha = 0.24f)),
+        contentAlignment = Alignment.Center
+      ) {
+        Box(
+          modifier = Modifier
+            .size(5.dp)
+            .clip(CircleShape)
+            .background(accentColor)
+        )
+      }
     }
 
     Text(
